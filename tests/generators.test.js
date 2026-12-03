@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { BOSSES, MODS, SUB_NAMES } from '../js/config/constants.js';
 import { tx } from '../js/config/i18n.js';
 import { GEN, makeQ } from '../js/math/generators.js';
+import { standardizeScaffold } from '../js/math/gen-number-extra.js';
 import { renderBarChart, renderGeometryDiagram, renderQuadrilateralFacts, renderScaffoldSVG } from '../js/ui/svg-assets.js';
 import { createScaffoldSession, renderScaffoldPanel, submitScaffoldStep } from '../js/ui/scaffold-panel.js';
 
@@ -346,7 +347,26 @@ assert.match(rectangleSide, /viewBox="0 0 560 360"/,
 for (const visual of [
   { type: 'fraction-bar', parts: 10, filled: 5 },
   { type: 'place-value-chart', values: ['1', '2', '3'] },
+  { type: 'factor-lists', numbers: [
+    { value: 14, factors: [1, 2, 7, 14] },
+    { value: 21, factors: [1, 3, 7, 21] }
+  ], commonFactors: [1, 7] },
   { type: 'bar-model', labels: ['A', 'B'] },
+  { type: 'bar-model', model: 'groups', bars: [
+    { label: '14', total: 14, groupSize: 7, groupCount: 2 },
+    { label: '21', total: 21, groupSize: 7, groupCount: 3 }
+  ], caption: { zh: '相同大小的組', en: 'Equal-sized groups' } },
+  { type: 'bar-model', model: 'part-whole', bars: [
+    { total: 18, segments: [{ label: '12', value: 12 }, { label: '6', value: 6 }] }
+  ], caption: { zh: '部分合成整體', en: 'Parts make a whole' } },
+  { type: 'bar-model', model: 'compare', bars: [{ label: 'A', value: 0.3 }, { label: 'B', value: 0.5 }] },
+  { type: 'bar-model', model: 'factor-list', bars: [{ label: '12', values: [1, 2, 3, 4, 6, 12] }] },
+  { type: 'bar-model', model: 'place-value', bars: [
+    { label: '2', place: { zh: '個位', en: 'ones' } },
+    { label: '5', place: { zh: '十分位', en: 'tenths' } },
+    { label: '0', place: { zh: '百分位', en: 'hundredths' } }
+  ] },
+  { type: 'bar-model', model: 'fraction', numerator: 3, denominator: 8 },
   { type: 'equation-skeleton', expression: '1 + 2' }
 ]) {
   const scaffoldSvg = renderScaffoldSVG(visual, 'en');
@@ -356,6 +376,142 @@ for (const visual of [
   assert.ok([...scaffoldSvg.matchAll(/<text\b[^>]*>/g)].every(match => /stroke="#0b132b"/.test(match[0])),
     `${visual.type}: text must have a contrast outline`);
 }
+
+const hcfExample = standardizeScaffold({
+  subType: 'm7_hcf',
+  q: { zh: '14 和 21 的最大公因數（H.C.F.）是多少？', en: 'What is the H.C.F. of 14 and 21?' },
+  numAns: '7'
+}, 'm7', { zh: '先列出因數。', en: 'List the factors first.' });
+assert.equal(hcfExample.scaffold.visual.type, 'bar-model');
+assert.equal(hcfExample.scaffold.visual.model, 'groups');
+assert.deepEqual(hcfExample.scaffold.visual.bars.map(({ total, groupSize, groupCount }) => ({ total, groupSize, groupCount })), [
+  { total: 14, groupSize: 7, groupCount: 2 },
+  { total: 21, groupSize: 7, groupCount: 3 }
+]);
+assert.equal(hcfExample.scaffold.subSteps.at(-1).answer, '7');
+assert.match(renderScaffoldSVG(hcfExample.scaffold.visual, 'en'), /aria-label="Number bar model"/);
+
+for (const subType of ['m7_hcf', 'm7_cfcount']) {
+  const question = makeQ('m7', subType);
+  assert.equal(question.scaffold.visual.type, 'bar-model',
+    `${subType}: expected a bar model instead of a generic equation placeholder`);
+  assert.equal(question.scaffold.subSteps.length, 3,
+    `${subType}: expected guided factor-list, common-factor and answer steps`);
+  const levelTwo = renderScaffoldPanel(
+    question,
+    { ...createScaffoldSession(), level: 2 },
+    'en',
+    key => tx(key, 'en'),
+    value => typeof value === 'string' ? value : value?.en || value?.zh || ''
+  );
+  assert.match(levelTwo, /aria-label="Number bar model"/,
+    `${subType}: tier 2 should render a number bar model`);
+  assert.doesNotMatch(levelTwo, /aria-label="Equation structure"/,
+    `${subType}: tier 2 should not render the generic equation visual`);
+  const session = { ...createScaffoldSession(), level: 3 };
+  for (const step of question.scaffold.subSteps) {
+    assert.equal(submitScaffoldStep(session, question, step.answer).correct, true,
+      `${subType}: scaffold step answer should be accepted`);
+  }
+}
+
+const crayonBar = standardizeScaffold({
+  subType: 'm2_crayon',
+  q: { zh: '每盒彩筆售 $18，志明有 $177，最多可買多少盒彩筆？', en: 'Each box costs $18; Tom has $177.' },
+  opts: [{ v: '9' }, { v: '8' }, { v: '10' }, { v: '7' }],
+  ansIdx: 0
+}, 'm2', { zh: '用除法分組。', en: 'Divide into equal groups.' }).scaffold.visual;
+assert.deepEqual(crayonBar.bars[0], {
+  label: '177 ÷ 18', total: 177, groupSize: 18, groupCount: 9, remainder: 15
+});
+
+const numberSubTypes = {
+  m1: ['m1_2x2', 'm1_3x2', 'm1_smart', 'm1_assoc', 'm1_est', 'm1_word'],
+  m2: ['m2_exact', 'm2_rem', 'm2_div2510', 'm2_div3', 'm2_bus', 'm2_crayon', 'm2_divrange', 'm2_midzero', 'm2_inv'],
+  m6: ['m6_isfac', 'm6_nthmul', 'm6_faccount', 'm6_dual', 'm6_revfac', 'm6_self'],
+  m7: ['m7_hcf', 'm7_lcm', 'm7_nthcm', 'm7_range_cm', 'm7_cfcount', 'm7_word'],
+  m8: ['m8_mix_mul_add', 'm8_mix_div_sub', 'm8_mix_bracket', 'm8_mix_word'],
+  m10: ['m10_order', 'm10_paren', 'm10_muldiv', 'm10_twoprod', 'm10_change'],
+  m11: ['m11_dec_place', 'm11_dec_convert', 'm11_dec_compare']
+};
+for (const [modId, subTypes] of Object.entries(numberSubTypes)) {
+  for (const subType of subTypes) {
+    let question;
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      question = makeQ(modId, subType);
+      if (question.subType === subType) break;
+    }
+    assert.equal(question.subType, subType, `${modId}: generator should provide ${subType}`);
+    assert.equal(question.scaffold.visual.type, 'bar-model',
+      `${modId} (${question.subType}): expected a number-specific bar model`);
+    const visualSvg = renderScaffoldSVG(question.scaffold.visual, 'en');
+    assert.match(visualSvg, /aria-label="Number bar model"/,
+      `${modId} (${question.subType}): rendered model should be accessible`);
+    assert.ok(question.scaffold.visual.caption?.zh && question.scaffold.visual.caption?.en,
+      `${modId} (${question.subType}): bar model should explain the relationship bilingually`);
+  }
+}
+
+const associativeBar = standardizeScaffold({
+  subType: 'm1_assoc',
+  q: { zh: '運用乘法結合律巧算：25 × 17 × 4 = ?', en: 'Calculate 25 × 17 × 4.' },
+  numAns: '1700',
+  exp: { zh: '把 17 拆成 4 × 4。', en: 'Pair 25 and 4.' }
+}, 'm1', { zh: '先配成整百。', en: 'Make a hundred first.' }).scaffold.visual;
+assert.deepEqual(
+  (({ groupSize, groupCount }) => ({ groupSize, groupCount }))(associativeBar.bars[0]),
+  { groupSize: 100, groupCount: 17 }
+);
+
+const dualFactorBar = standardizeScaffold({
+  subType: 'm6_dual',
+  q: { zh: '以下哪個數既是 4 的倍數，又是 24 的因數？', en: 'Which number is both a multiple of 4 and factor of 24?' },
+  opts: [{ v: '12' }, { v: '6' }, { v: '8' }, { v: '4' }],
+  ansIdx: 0
+}, 'm6', {}).scaffold.visual;
+assert.deepEqual(dualFactorBar.bars.map(({ total, groupSize }) => ({ total, groupSize })), [
+  { total: 12, groupSize: 4 },
+  { total: 24, groupSize: 12 }
+]);
+
+const busBar = standardizeScaffold({
+  subType: 'm2_bus',
+  q: { zh: '113 位同學去旅行，每輛巴士最多載 20 人，最少要租多少輛巴士？', en: '113 students, 20 per bus.' },
+  opts: [{ v: '6' }, { v: '5' }, { v: '7' }, { v: '4' }],
+  ansIdx: 0
+}, 'm2', {}).scaffold.visual;
+assert.deepEqual(busBar.bars[0], {
+  label: '113 ÷ 20', total: 113, groupSize: 20, groupCount: 5, remainder: 13
+});
+
+const rangeMultipleBar = standardizeScaffold({
+  subType: 'm7_range_cm',
+  q: { zh: '在 20 至 30 之間，4 和 6 的公倍數是多少？', en: 'Between 20 and 30, which is a common multiple of 4 and 6?' },
+  opts: [{ v: '24' }, { v: '20' }, { v: '26' }, { v: '28' }],
+  ansIdx: 0
+}, 'm7', {}).scaffold.visual;
+assert.deepEqual(rangeMultipleBar.bars.map(({ label, total, groupSize, groupCount }) => ({ label, total, groupSize, groupCount })), [
+  { label: '4', total: 24, groupSize: 4, groupCount: 6 },
+  { label: '6', total: 24, groupSize: 6, groupCount: 4 }
+]);
+
+const bracketDivisionBar = standardizeScaffold({
+  subType: 'm8_mix_bracket',
+  q: { zh: '計算：(18 - 6) ÷ 3 = ?', en: 'Calculate (18 - 6) ÷ 3.' },
+  opts: [{ v: '4' }, { v: '3' }, { v: '6' }, { v: '12' }],
+  ansIdx: 0,
+  scaffold: { subSteps: [{ answer: '12' }] }
+}, 'm8', {}).scaffold.visual;
+assert.deepEqual(bracketDivisionBar.bars[0], {
+  label: '12 ÷ 3', total: 12, groupSize: 4, groupCount: 3, remainder: 0
+});
+
+const placeValueBar = standardizeScaffold({
+  subType: 'm11_dec_place',
+  q: { zh: '小數 2.50 中，百分位上的數字是多少？', en: 'In 2.50, what digit is in the hundredths place?' },
+  numAns: '0'
+}, 'm11', {}).scaffold.visual;
+assert.deepEqual(placeValueBar.bars.map(({ label }) => label), ['2', '5', '0']);
 
 for (const subType of [
   'm4_sq_diag', 'm4_para_vert', 'm4_trap_para', 'm4_eqtri_join', 'm4_rect_corner',

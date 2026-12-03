@@ -17,6 +17,338 @@ function options(answer, distractors) {
 const translated = (zh, en) => ({ zh, en });
 const step = (zh, en, answer) => ({ prompt: translated(zh, en), answer: String(answer) });
 const greatestCommonDivisor = (a, b) => b ? greatestCommonDivisor(b, a % b) : a;
+const numberModules = new Set(['m1', 'm2', 'm6', 'm7', 'm8', 'm10', 'm11']);
+
+function numberValues(text) {
+  return (String(text || '').match(/\d+(?:\.\d+)?/g) || []).map(Number).filter(Number.isFinite);
+}
+
+function groupedBar(label, total, groupSize, groupCount, remainder = 0) {
+  return {
+    type: 'bar-model',
+    model: 'groups',
+    bars: [{ label: String(label), total, groupSize, groupCount, remainder }],
+    caption: translated('每一格代表相同數量；餘數另列。', 'Each section is an equal-sized group; any remainder is shown separately.')
+  };
+}
+
+function partsBar(parts, total, caption) {
+  return {
+    type: 'bar-model',
+    model: 'part-whole',
+    bars: [{ label: '', total, segments: parts.map(value => ({ label: String(value), value: Math.abs(Number(value)) })) }],
+    caption: translated(caption[0], caption[1])
+  };
+}
+
+function factorBar(number) {
+  const factors = Array.from({ length: Math.max(0, Math.floor(number)) }, (_, index) => index + 1)
+    .filter(factor => number % factor === 0);
+  return {
+    type: 'bar-model',
+    model: 'factor-list',
+    bars: [{ label: String(number), values: factors }],
+    caption: translated('每格列出一個因數；配對因數的乘積等於整體。', 'Each section is a factor; paired factors multiply to make the whole.')
+  };
+}
+
+function numberBarModel(question, modId, answer) {
+  const stem = String(question.q?.zh || '');
+  const values = numberValues(stem);
+  const subtype = question.subType || '';
+  const answerNumber = Number(answer);
+  const options = (question.opts || []).map(option => Number(option.v)).filter(Number.isFinite);
+
+  if (modId === 'm1' && values.length >= 2) {
+    if (subtype === 'm1_est') {
+      const first = Math.round(values[0] / 10) * 10;
+      const second = Math.round(values[1] / 10) * 10;
+      return groupedBar(`${first} × ${second}`, first * second, first, second, 0);
+    }
+    if (subtype === 'm1_smart') {
+      const split = question.exp?.zh?.match(/拆成\s*(\d+)\s*×\s*(\d+)/);
+      if (split) {
+        const groupSize = values[0] * Number(split[1]);
+        const groupCount = Number(split[2]);
+        return {
+          ...groupedBar(`(${values[0]} × ${split[1]}) × ${groupCount}`, answerNumber, groupSize, groupCount),
+          caption: translated('先把一個因數配成整十或整百，再計算相同大小的組。', 'Pair one factor to make tens or hundreds, then count equal groups.')
+        };
+      }
+    }
+    if (subtype === 'm1_assoc' && values.length >= 3) {
+      const groupSize = values[0] * values[2];
+      return groupedBar(`${values[0]} × ${values[1]} × ${values[2]}`, answerNumber, groupSize, values[1]);
+    }
+    return groupedBar(`${values[0]} × ${values[1]}`, answerNumber, values[0], values[1]);
+  }
+
+  if (modId === 'm2') {
+    if (['m2_div2510', 'm2_div3', 'm2_divrange'].includes(subtype) && options.length) {
+      const divisibilityHint = subtype === 'm2_div3'
+        ? translated('判斷 3 的倍數：把各位數字相加，再檢查總和。', 'For divisibility by 3, add the digits and check the digit sum.')
+        : subtype === 'm2_div2510'
+          ? translated('比較各選項的數值，留意個位數所提供的整除線索。', 'Compare the values and use the final digit as a divisibility clue.')
+          : translated('把各選項放在同一數值尺度上比較。', 'Compare each choice on the same number scale.');
+      return {
+        type: 'bar-model',
+        model: 'compare',
+        bars: options.map((value, index) => ({ label: String.fromCharCode(65 + index), value })),
+        caption: divisibilityHint
+      };
+    }
+
+    let total, groupSize, groupCount, remainder = 0;
+    if (subtype === 'm2_inv' && values.length >= 3) {
+      [groupSize, groupCount, remainder] = values;
+      total = Number(answer);
+    } else if (subtype === 'm2_bus' && values.length >= 2) {
+      [total, groupSize] = values;
+      groupCount = Math.floor(total / groupSize);
+      remainder = total % groupSize;
+    } else if (subtype === 'm2_crayon' && values.length >= 2) {
+      [groupSize, total] = values;
+      groupCount = Math.floor(total / groupSize);
+      remainder = total % groupSize;
+    } else if (values.length >= 2) {
+      [total, groupSize] = values;
+      const remainderMatch = String(answer).match(/(\d+)\D+(\d+)/);
+      groupCount = remainderMatch ? Number(remainderMatch[1]) : answerNumber;
+      remainder = remainderMatch ? Number(remainderMatch[2]) : total % groupSize;
+    }
+    if (Number.isFinite(total) && Number.isFinite(groupSize) && groupSize > 0 && Number.isFinite(groupCount)) {
+      return {
+        ...groupedBar(`${total} ÷ ${groupSize}`, total, groupSize, groupCount, remainder),
+        caption: subtype === 'm2_bus'
+          ? translated('每輛車載相同人數；未滿一車的人仍需另一輛車。', 'Each bus carries an equal group; any remaining people need another bus.')
+          : subtype === 'm2_crayon'
+            ? translated('把總金額分成每盒相同價錢的組，剩餘金額不足以再買一盒。', 'Split the money into equal-price boxes; the remainder is not enough for another box.')
+            : translated('把被除數分成相同大小的組，餘數小於除數。', 'Partition the dividend into equal groups; the remainder is smaller than the divisor.')
+      };
+    }
+  }
+
+  if (modId === 'm6' && values.length) {
+    const number = subtype === 'm6_revfac' ? Math.max(...values) : values[0];
+    if (subtype === 'm6_faccount' || subtype === 'm6_revfac') return factorBar(number);
+    if (subtype === 'm6_nthmul' && values.length >= 2) {
+      return groupedBar(`${values[1]} × ${values[0]}`, answerNumber, values[0], values[1]);
+    }
+    if (subtype === 'm6_isfac' && answerNumber > 0 && number % answerNumber === 0) {
+      return groupedBar(String(number), number, answerNumber, number / answerNumber);
+    }
+    if (subtype === 'm6_dual' && answerNumber > 0
+      && answerNumber % values[0] === 0 && values[1] % answerNumber === 0) {
+      return {
+        type: 'bar-model',
+        model: 'groups',
+        bars: [
+          { label: String(answerNumber), total: answerNumber, groupSize: values[0], groupCount: answerNumber / values[0] },
+          { label: String(values[1]), total: values[1], groupSize: answerNumber, groupCount: values[1] / answerNumber }
+        ],
+        caption: translated('答案先是第一個數的倍數，再是第二個數的因數。', 'The answer is a multiple of the first number and a factor of the second.')
+      };
+    }
+    if (subtype === 'm6_self') return groupedBar(String(number), number, number, 1);
+    return factorBar(number);
+  }
+
+  if (modId === 'm7' && values.length >= 2) {
+    const [first, second] = subtype === 'm7_range_cm' ? values.slice(2, 4) : values;
+    const answerValue = Number(answer);
+    if (subtype === 'm7_hcf' || subtype === 'm7_cfcount' || (subtype === 'm7_word' && question.exp?.en?.includes('H.C.F.'))) {
+      const hcf = greatestCommonDivisor(first, second);
+      if (subtype === 'm7_cfcount') {
+        const commonFactors = Array.from({ length: hcf }, (_, index) => index + 1).filter(value => hcf % value === 0);
+        return {
+          type: 'bar-model',
+          model: 'factor-list',
+          bars: [
+            { label: String(first), values: Array.from({ length: first }, (_, index) => index + 1).filter(value => first % value === 0), commonValues: commonFactors },
+            { label: String(second), values: Array.from({ length: second }, (_, index) => index + 1).filter(value => second % value === 0), commonValues: commonFactors }
+          ],
+          caption: translated('找出兩行都有的因數，再數共有多少個。', 'Find the factors present in both rows, then count them.')
+        };
+      }
+      return {
+        type: 'bar-model',
+        model: 'groups',
+        bars: [
+          { label: String(first), total: first, groupSize: hcf, groupCount: first / hcf },
+          { label: String(second), total: second, groupSize: hcf, groupCount: second / hcf }
+        ],
+        caption: translated('兩條棒都能分成同樣大小的最大組；每組大小是最大公因數。', 'Both bars split into the same largest equal groups; the group size is the HCF.')
+      };
+    }
+    const commonMultiple = Number.isFinite(answerValue) && answerValue > 0 ? answerValue : first * second;
+    return {
+      type: 'bar-model',
+      model: 'groups',
+      bars: [
+        { label: String(first), total: commonMultiple, groupSize: first, groupCount: commonMultiple / first },
+        { label: String(second), total: commonMultiple, groupSize: second, groupCount: commonMultiple / second }
+      ],
+      caption: subtype === 'm7_nthcm'
+        ? translated('兩條棒的共同終點按公倍數次序排列；所求是指定的第幾個共同終點。', 'The shared endpoints are common multiples; identify the requested one in order.')
+        : subtype === 'm7_range_cm'
+          ? translated('兩條棒的共同終點代表公倍數，再檢查它是否落在指定範圍內。', 'Shared endpoints are common multiples; check which one lies in the given range.')
+          : translated('兩條棒從同一長度開始；第一個共同終點是最小公倍數。', 'Both bars end at the same length; the first shared endpoint is the LCM.')
+    };
+  }
+
+  if (modId === 'm8' && subtype === 'm8_mix_bracket' && values.length >= 3) {
+    const intermediate = Number(question.scaffold?.subSteps?.[0]?.answer);
+    if (stem.includes('×')) {
+      const groupSize = stem.includes('+') ? values[0] + values[1] : values[1] - values[2];
+      const groupCount = stem.includes('+') ? values[2] : values[0];
+      if (groupSize > 0 && groupCount > 0) {
+        return groupedBar(`${groupSize} × ${groupCount}`, answerNumber, groupSize, groupCount);
+      }
+    }
+    if (stem.includes('÷') && Number.isFinite(intermediate) && values.at(-1) > 0) {
+      return groupedBar(`${intermediate} ÷ ${values.at(-1)}`, intermediate, answerNumber, values.at(-1));
+    }
+  }
+
+  if (modId === 'm8' && subtype === 'm8_mix_word' && values.length >= 3) {
+    const [first, second, third] = values;
+    if (stem.includes('每盒')) {
+      const boxedItems = first * second;
+      return partsBar([boxedItems, third], answerNumber, ['盒內物品和額外物品合成總數。', 'Items in the boxes and the extra items make the total.']);
+    }
+    const each = Math.floor(first / second);
+    return partsBar([answerNumber, third], each, ['每人的份量再分成送出的和剩下的。', 'Each person’s share is split into the amount given away and the amount left.']);
+  }
+
+  if (modId === 'm8' && Array.isArray(question.scaffold?.subSteps)) {
+    const intermediate = Number(question.scaffold.subSteps[0]?.answer);
+    const operation = stem.match(/\s([+\-])\s/);
+    const lastValue = values.at(-1);
+    if (Number.isFinite(intermediate) && Number.isFinite(lastValue) && operation) {
+      if (operation[1] === '+') {
+        return partsBar([intermediate, lastValue], answerNumber, ['先完成的運算和剩餘部分合成整體。', 'The first result and the remaining part make the whole.']);
+      }
+      return partsBar([answerNumber, lastValue], intermediate, ['從整體扣去部分，剩下的就是答案。', 'Subtract the known part from the whole to find the remainder.']);
+    }
+  }
+
+  if (modId === 'm10' && values.length) {
+    if (subtype === 'm10_change' && stem.includes('糖果') && values.length >= 3) {
+      const each = Math.floor(values[0] / values[1]);
+      return partsBar([answerNumber, values[2]], each, ['每人的份量再分成吃掉的和剩下的。', 'Each person’s share is split into the amount eaten and the amount left.']);
+    }
+    if (subtype === 'm10_change' && values.length >= 3) {
+      const spent = values[0] * values[1];
+      return partsBar([spent, answerNumber], values[2], ['付出的金額由購物總額和找續組成。', 'The amount paid is made up of the purchase cost and the change.']);
+    }
+    if (subtype === 'm10_twoprod' && values.length >= 4) {
+      const firstProduct = values[0] * values[1];
+      const secondProduct = values[2] * values[3];
+      const subtract = stem.includes(' - ');
+      return subtract
+        ? partsBar([answerNumber, secondProduct], firstProduct, ['從第一個乘積扣去第二個乘積。', 'Subtract the second product from the first product.'])
+        : partsBar([firstProduct, secondProduct], answerNumber, ['兩個乘積合成整體。', 'The two products combine to make the whole.']);
+    }
+    if (subtype === 'm10_paren' && values.length >= 3) {
+      const bracket = stem.match(/\((\d+)\s*([+\-])\s*(\d+)\)\s*([×÷])\s*(\d+)/);
+      const leftProduct = stem.match(/(\d+)\s*×\s*\((\d+)\s*-\s*(\d+)\)/);
+      if (bracket) {
+        const [, first, operation, second, outerOperation, finalValue] = bracket;
+        const a = Number(first), b = Number(second), c = Number(finalValue);
+        const inside = operation === '+' ? a + b : a - b;
+        if (outerOperation === '×') return groupedBar(`${inside} × ${c}`, answerNumber, inside, c);
+        return groupedBar(`${inside} ÷ ${c}`, inside, answerNumber, c);
+      }
+      if (leftProduct) {
+        const [, multiplier, minuend, subtrahend] = leftProduct;
+        return groupedBar(`${Number(minuend) - Number(subtrahend)} × ${multiplier}`, answerNumber, Number(minuend) - Number(subtrahend), Number(multiplier));
+      }
+    }
+    if (subtype === 'm10_muldiv' && values.length >= 3) {
+      const quotient = values[0] / values[1];
+      return groupedBar(`${quotient} × ${values[2]}`, answerNumber, quotient, values[2]);
+    }
+    if (subtype === 'm10_order' && values.length >= 3) {
+      const expression = stem.match(/(\d+)\s*([+\-])\s*(\d+)\s*([×÷])\s*(\d+)/)
+        || stem.match(/(\d+)\s*([×÷])\s*(\d+)\s*([+\-])\s*(\d+)/);
+      if (expression) {
+        const [, first, firstOp, second, secondOp, third] = expression;
+        const a = Number(first), b = Number(second), c = Number(third);
+        if (/[×÷]/.test(firstOp)) {
+          const firstResult = firstOp === '×' ? a * b : a / b;
+          if (secondOp === '+') return partsBar([firstResult, c], answerNumber, ['先完成乘除，再把兩部分合成整體。', 'Complete multiplication or division first, then combine the parts.']);
+          return partsBar([answerNumber, c], firstResult, ['先完成除法，再從整體扣去另一部分。', 'Complete division first, then subtract the other part from the whole.']);
+        }
+        const product = secondOp === '×' ? b * c : b / c;
+        if (firstOp === '+') return partsBar([a, product], answerNumber, ['乘除部分和另一部分合成整體。', 'The multiplication or division result and the other part make the whole.']);
+        return partsBar([answerNumber, product], a, ['從整體扣去乘除部分，找出剩餘部分。', 'Subtract the multiplication or division part from the whole.']);
+      }
+    }
+    if (values.length >= 3 && /[×÷]/.test(stem)) {
+      const match = stem.match(/(\d+)\s*([×÷+\-])\s*(\d+)\s*([×÷+\-])\s*(\d+)/);
+      if (match) {
+        const [, first, firstOp, second, secondOp, third] = match;
+        const a = Number(first), b = Number(second), c = Number(third);
+        const intermediate = firstOp === '×' ? a * b : firstOp === '÷' ? a / b : firstOp === '+' ? a + b : a - b;
+        if (secondOp === '+') return partsBar([intermediate, c], answerNumber, ['先算的一部分和另一部分合成整體。', 'The first calculated part and the remaining part make the whole.']);
+        if (secondOp === '-') return partsBar([answerNumber, c], intermediate, ['從先算出的整體扣去已知部分。', 'Subtract the known part from the first calculated whole.']);
+        if (secondOp === '×') return groupedBar(`${intermediate} × ${c}`, answerNumber, intermediate, c);
+        if (secondOp === '÷' && c > 0) return groupedBar(`${intermediate} ÷ ${c}`, intermediate, answerNumber, c);
+      }
+    }
+  }
+
+  if (modId === 'm11') {
+    if (subtype === 'm11_dec_place') {
+      const value = stem.match(/\d+\.\d+/)?.[0] || '0.00';
+      const [ones, decimal = ''] = value.split('.');
+      return {
+        type: 'bar-model',
+        model: 'place-value',
+        bars: [
+          { label: ones, place: translated('個位', 'ones') },
+          { label: decimal[0] || '0', place: translated('十分位', 'tenths') },
+          { label: decimal[1] || '0', place: translated('百分位', 'hundredths') }
+        ],
+        caption: translated('小數點左邊是個位，右邊依次是十分位和百分位。', 'To the right of the decimal point are tenths, then hundredths.')
+      };
+    }
+    if (subtype === 'm11_dec_convert') {
+      const fraction = stem.match(/(\d+)\s*\/\s*(\d+)/);
+      const decimal = stem.match(/\d+\.\d+/);
+      let numerator = fraction ? Number(fraction[1]) : 0;
+      let denominator = fraction ? Number(fraction[2]) : 100;
+      if (!fraction && decimal) {
+        const digits = decimal[0].split('.')[1].length;
+        denominator = 10 ** digits;
+        numerator = Math.round(Number(decimal[0]) * denominator);
+      }
+      return {
+        type: 'bar-model',
+        model: 'fraction',
+        numerator: Math.max(0, numerator),
+        denominator: Math.max(1, denominator),
+        caption: translated('整條棒代表 1；等分後，著色部分表示分子。', 'The whole bar is 1; equal sections show the denominator and the shaded part shows the numerator.')
+      };
+    }
+    if (subtype === 'm11_dec_compare' && options.length) {
+      return {
+        type: 'bar-model',
+        model: 'compare',
+        bars: options.map((value, index) => ({ label: String.fromCharCode(65 + index), value })),
+        caption: translated('把小數放在相同刻度上，棒越長代表數值越大。', 'Place decimals on the same scale; a longer bar represents a greater value.')
+      };
+    }
+  }
+
+  const fallback = options.length ? options : values.slice(0, 4);
+  return {
+    type: 'bar-model',
+    model: 'compare',
+    bars: fallback.map((value, index) => ({ label: String.fromCharCode(65 + index), value })),
+    caption: translated('比較各數量的大小和關係，再按題目要求作答。', 'Compare the quantities and their relationships before answering.')
+  };
+}
 
 function mixedQuestion({ subType, zh, en, answer, distractors, keywords, visual, subSteps, exp }) {
   const firstStepHints = {
@@ -285,6 +617,44 @@ export function standardizeScaffold(question, modId, firstStepHint) {
   const stem = String(question.q?.zh || '');
   const arithmetic = stem.match(/(\d+(?:\.\d+)?)\s*([×÷+\-])\s*(\d+(?:\.\d+)?)/);
   let visual = { type: 'equation-skeleton', expression: arithmetic ? `${arithmetic[0]} → □` : '□' };
+  let customSteps = null;
+  const isHcfQuestion = modId === 'm7' && (
+    question.subType === 'm7_hcf'
+    || question.subType === 'm7_cfcount'
+    || (question.subType === 'm7_word' && question.exp?.en?.includes('H.C.F.'))
+  );
+  if (isHcfQuestion) {
+    const [first, second] = (stem.match(/\d+/g) || []).slice(0, 2).map(Number);
+    if (Number.isInteger(first) && Number.isInteger(second)) {
+      const factorsOf = value => Array.from({ length: value }, (_, index) => index + 1)
+        .filter(factor => value % factor === 0);
+      const firstFactors = factorsOf(first);
+      const secondFactors = factorsOf(second);
+      const commonFactors = firstFactors.filter(factor => secondFactors.includes(factor));
+      visual = {
+        type: 'factor-lists',
+        numbers: [
+          { value: first, factors: firstFactors },
+          { value: second, factors: secondFactors }
+        ],
+        commonFactors
+      };
+      const commonFactorList = commonFactors.join(', ');
+      const hcf = commonFactors.at(-1);
+      const steps = [
+        step(`列出 ${first} 的所有因數（用逗號分隔）。`, `List all factors of ${first} (comma-separated).`, firstFactors.join(', ')),
+        step(`哪些因數同時整除 ${first} 和 ${second}？（用逗號分隔。）`, `Which factors divide both ${first} and ${second}? (Comma-separated.)`, commonFactorList)
+      ];
+      if (question.subType === 'm7_cfcount') {
+        steps.push(step(`共有多少個共同因數？`, `How many common factors are there?`, commonFactors.length));
+      } else if (question.subType === 'm7_word') {
+        steps.push(step(`最多可分成多少個禮袋？`, `What is the greatest number of gift bags?`, hcf));
+      } else {
+        steps.push(step(`最大的共同因數是多少？`, `What is the greatest common factor?`, hcf));
+      }
+      customSteps = steps;
+    }
+  }
   if (modId === 'm9') visual = {
     type: 'bar-model',
     labels: [
@@ -298,9 +668,12 @@ export function standardizeScaffold(question, modId, firstStepHint) {
     visual = { type: 'place-value-chart', values: [value.split('.')[0], value.split('.')[1]?.[0], value.split('.')[1]?.[1]] };
   }
   const existing = question.scaffold || {};
-  const subSteps = Array.isArray(existing.subSteps) && existing.subSteps.length
+  const subSteps = customSteps || (Array.isArray(existing.subSteps) && existing.subSteps.length
     ? existing.subSteps
-    : [{ prompt: translated('完成這道題目，答案是多少？', 'Solve the question. What is the answer?'), answer: String(answer) }];
+    : [{ prompt: translated('完成這道題目，答案是多少？', 'Solve the question. What is the answer?'), answer: String(answer) }]);
+  const scaffoldVisual = numberModules.has(modId)
+    ? numberBarModel(question, modId, answer)
+    : customSteps ? visual : existing.visual || visual;
   return {
     ...question,
     keywords: Array.isArray(question.keywords) && question.keywords.length
@@ -310,7 +683,7 @@ export function standardizeScaffold(question, modId, firstStepHint) {
         : keywordsFor(question)),
     scaffold: {
       step1Hint: existing.step1Hint || firstStepHint || translated('先圈出題目中的數字和關鍵字，想一想應先做哪一步。', 'Identify the numbers and key words, then decide what to do first.'),
-      visual: existing.visual || visual,
+      visual: scaffoldVisual,
       subSteps
     }
   };

@@ -486,6 +486,30 @@ export function renderGeometryDiagram(diagram, lang = 'zh', mode = 'base', scaff
 export function renderScaffoldSVG(visual, lang = 'zh') {
   if (!visual || typeof visual !== 'object') return '';
   const isEn = lang === 'en';
+  if (visual.type === 'factor-lists') {
+    const commonFactors = new Set((visual.commonFactors || []).map(Number));
+    const rows = (visual.numbers || []).slice(0, 2).map((item, rowIndex) => {
+      const y = 20 + rowIndex * 42;
+      const factors = (item.factors || []).slice(0, 9);
+      const shapes = factors.map((factor, index) => {
+        const x = 64 + index * 32;
+        const common = commonFactors.has(Number(factor));
+        return `<rect x="${x}" y="${y}" width="28" height="27" rx="6" fill="${common ? '#fbbf24' : '#1e3a5f'}" stroke="${common ? '#fde68a' : '#64748b'}" stroke-width="1.2"/>`;
+      }).join('');
+      const texts = factors.map((factor, index) => {
+        const x = 78 + index * 32;
+        const common = commonFactors.has(Number(factor));
+        return `<text x="${x}" y="${y + 14}" fill="${common ? '#172554' : '#f8fafc'}" font-size="12" font-weight="800" text-anchor="middle" dominant-baseline="middle" stroke="#0b132b" stroke-width="3" stroke-linejoin="round" style="paint-order:stroke fill;">${escapeSvgText(factor)}</text>`;
+      }).join('');
+      const number = `<text x="12" y="${y + 14}" fill="#bfdbfe" font-size="13" font-weight="800" dominant-baseline="middle" stroke="#0b132b" stroke-width="3" stroke-linejoin="round" style="paint-order:stroke fill;">${escapeSvgText(item.value)}:</text>`;
+      return { shapes, texts: `${number}${texts}` };
+    });
+    const shapes = rows.map(row => row.shapes).join('');
+    const texts = rows.map(row => row.texts).join('');
+    const note = isEn ? 'Highlighted values are common factors' : '金色數字是共同因數';
+    const ariaLabel = isEn ? 'Factor lists with common factors highlighted' : '已標示共同因數的因數列表';
+    return `<svg viewBox="0 0 360 116" class="w-full max-w-sm h-auto mx-auto" role="img" aria-label="${ariaLabel}">${shapes}${texts}<text x="180" y="106" fill="#fde68a" font-size="11" font-weight="700" text-anchor="middle" dominant-baseline="middle" stroke="#0b132b" stroke-width="3" stroke-linejoin="round" style="paint-order:stroke fill;">${note}</text></svg>`;
+  }
   if (visual.type === 'fraction-bar') {
     const parts = Math.max(2, Math.min(100, Number(visual.parts) || 10));
     const filled = Math.max(0, Math.min(parts, Number(visual.filled) || 0));
@@ -512,6 +536,133 @@ export function renderScaffoldSVG(visual, lang = 'zh') {
     const shapes = cells.map(cell => cell.shape).join('');
     const texts = cells.map(cell => cell.text).join('');
     return `<svg viewBox="0 0 260 76" class="w-full max-w-sm h-20 mx-auto" role="img" aria-label="${isEn ? 'Decimal place value chart' : '小數位值表'}">${shapes}${texts}</svg>`;
+  }
+  if (visual.type === 'bar-model' && visual.model) {
+    const caption = escapeSvgText(visual.caption?.[lang] || visual.caption?.zh || '');
+    const commonTextStyle = 'stroke="#0b132b" stroke-width="3" stroke-linejoin="round" style="paint-order:stroke fill;"';
+    const labelTexts = [];
+    const shapes = [];
+    let viewHeight = 154;
+
+    if (visual.model === 'groups') {
+      const bars = (visual.bars || []).slice(0, 2);
+      viewHeight = Math.max(100, 18 + bars.length * 50 + 32);
+      bars.forEach((bar, rowIndex) => {
+        const y = 18 + rowIndex * 50;
+        const groupCount = Math.max(0, Math.floor(Number(bar.groupCount) || 0));
+        const groupSize = Number(bar.groupSize) || 0;
+        const remainder = Math.max(0, Number(bar.remainder) || 0);
+        const shownCount = Math.min(groupCount, 6);
+        const hasEllipsis = groupCount > shownCount;
+        const hasRemainder = remainder > 0;
+        const slots = shownCount + (hasEllipsis ? 1 : 0) + (hasRemainder ? 1 : 0);
+        const cellWidth = Math.min(64, 360 / Math.max(1, slots));
+        const width = hasEllipsis || hasRemainder ? cellWidth : Math.min(360, Math.max(62, cellWidth * shownCount));
+        let x = 132;
+        const label = escapeSvgText(bar.label || '');
+        labelTexts.push(`<text x="10" y="${y + 17}" fill="#f8fafc" font-size="13" font-weight="800" dominant-baseline="middle" ${commonTextStyle}>${label}</text>`);
+        for (let index = 0; index < shownCount; index += 1) {
+          shapes.push(`<rect x="${x}" y="${y}" width="${cellWidth - 2}" height="31" rx="4" fill="#1e3a5f" stroke="#93c5fd" stroke-width="1.2"/>`);
+          labelTexts.push(`<text x="${x + (cellWidth - 2) / 2}" y="${y + 16}" fill="#fef3c7" font-size="11" font-weight="800" text-anchor="middle" dominant-baseline="middle" ${commonTextStyle}>${escapeSvgText(groupSize)}</text>`);
+          x += cellWidth;
+        }
+        if (hasEllipsis) {
+          labelTexts.push(`<text x="${x + cellWidth / 2}" y="${y + 16}" fill="#fbbf24" font-size="16" font-weight="900" text-anchor="middle" dominant-baseline="middle" ${commonTextStyle}>…</text>`);
+          x += cellWidth;
+        }
+        if (hasRemainder) {
+          const remainderWidth = Math.max(32, Math.min(cellWidth, cellWidth * remainder / Math.max(1, groupSize)));
+          shapes.push(`<rect x="${x}" y="${y}" width="${remainderWidth}" height="31" rx="4" fill="#78350f" stroke="#fbbf24" stroke-width="1.2"/>`);
+          labelTexts.push(`<text x="${x + remainderWidth / 2}" y="${y + 16}" fill="#fef3c7" font-size="10" font-weight="800" text-anchor="middle" dominant-baseline="middle" ${commonTextStyle}>${escapeSvgText(remainder)}</text>`);
+        }
+        const groupNote = `${groupCount} ${isEn ? 'groups' : '組'}`;
+        labelTexts.push(`<text x="548" y="${y + 17}" fill="#bfdbfe" font-size="10" text-anchor="end" dominant-baseline="middle" ${commonTextStyle}>${escapeSvgText(groupNote)}</text>`);
+        if (!groupCount && Number.isFinite(Number(bar.total))) {
+          labelTexts.push(`<text x="${132 + width / 2}" y="${y + 16}" fill="#fef3c7" font-size="12" font-weight="800" text-anchor="middle" dominant-baseline="middle" ${commonTextStyle}>${escapeSvgText(bar.total)}</text>`);
+        }
+      });
+    } else if (visual.model === 'part-whole') {
+      viewHeight = 118;
+      const bar = visual.bars?.[0] || {};
+      const segments = (bar.segments || []).slice(0, 4);
+      const totalSize = segments.reduce((sum, segment) => sum + (Number(segment.value) || 0), 0) || 1;
+      const segmentWidths = segments.map(segment => 430 * (Number(segment.value) || 0) / totalSize);
+      const narrowIndexes = segmentWidths.map((width, index) => width < 46 ? index : -1).filter(index => index >= 0);
+      if (narrowIndexes.length && narrowIndexes.length < segments.length) {
+        const remainingWidth = 430 - narrowIndexes.length * 46;
+        const flexibleTotal = segmentWidths.reduce((sum, width, index) => sum + (narrowIndexes.includes(index) ? 0 : width), 0);
+        segmentWidths.forEach((width, index) => {
+          segmentWidths[index] = narrowIndexes.includes(index)
+            ? 46
+            : remainingWidth * width / flexibleTotal;
+        });
+      } else if (segments.length > 1 && narrowIndexes.length === segments.length) {
+        segmentWidths.fill(430 / segments.length);
+      }
+      let x = 70;
+      labelTexts.push(`<text x="10" y="42" fill="#f8fafc" font-size="13" font-weight="800" dominant-baseline="middle" ${commonTextStyle}>${escapeSvgText(bar.label || (isEn ? 'Parts' : '部分'))}</text>`);
+      segments.forEach((segment, index) => {
+        const segmentWidth = segmentWidths[index];
+        const fill = index % 2 ? '#0e7490' : '#1d4ed8';
+        shapes.push(`<rect x="${x}" y="25" width="${segmentWidth}" height="38" fill="${fill}" stroke="#bfdbfe" stroke-width="1.2"/>`);
+        labelTexts.push(`<text x="${x + segmentWidth / 2}" y="45" fill="#f8fafc" font-size="12" font-weight="800" text-anchor="middle" dominant-baseline="middle" ${commonTextStyle}>${escapeSvgText(segment.label)}</text>`);
+        x += segmentWidth;
+      });
+      labelTexts.push(`<text x="500" y="78" fill="#fef3c7" font-size="13" font-weight="800" text-anchor="end" dominant-baseline="middle" ${commonTextStyle}>${isEn ? 'Whole:' : '整體：'} ${escapeSvgText(bar.total)}</text>`);
+    } else if (visual.model === 'compare') {
+      const bars = (visual.bars || []).slice(0, 4);
+      viewHeight = Math.max(110, 30 + bars.length * 29);
+      const maxValue = Math.max(1, ...bars.map(bar => Math.abs(Number(bar.value) || 0)));
+      bars.forEach((bar, index) => {
+        const y = 10 + index * 29;
+        const barWidth = Math.max(4, 360 * Math.abs(Number(bar.value) || 0) / maxValue);
+        shapes.push(`<rect x="68" y="${y}" width="${barWidth}" height="20" rx="4" fill="${index % 2 ? '#0e7490' : '#1d4ed8'}" stroke="#93c5fd" stroke-width="1"/>`);
+        labelTexts.push(`<text x="12" y="${y + 11}" fill="#f8fafc" font-size="12" font-weight="800" dominant-baseline="middle" ${commonTextStyle}>${escapeSvgText(bar.label || '')}</text>`);
+        labelTexts.push(`<text x="${Math.min(530, 76 + barWidth)}" y="${y + 11}" fill="#fef3c7" font-size="11" font-weight="800" dominant-baseline="middle" ${commonTextStyle}>${escapeSvgText(bar.value)}</text>`);
+      });
+    } else if (visual.model === 'factor-list') {
+      const rows = (visual.bars || []).slice(0, 2);
+      viewHeight = Math.max(110, 54 + rows.length * 38);
+      rows.forEach((bar, rowIndex) => {
+        const y = 12 + rowIndex * 38;
+        const values = (bar.values || []).slice(0, 10);
+        const commonValues = new Set((bar.commonValues || []).map(Number));
+        labelTexts.push(`<text x="8" y="${y + 14}" fill="#f8fafc" font-size="12" font-weight="800" dominant-baseline="middle" ${commonTextStyle}>${escapeSvgText(bar.label)}:</text>`);
+        values.forEach((value, index) => {
+          const x = 66 + index * 42;
+          const common = commonValues.has(Number(value));
+          shapes.push(`<rect x="${x}" y="${y}" width="38" height="27" rx="4" fill="${common ? '#fbbf24' : '#1e3a5f'}" stroke="${common ? '#fde68a' : '#64748b'}" stroke-width="1.2"/>`);
+          labelTexts.push(`<text x="${x + 19}" y="${y + 14}" fill="${common ? '#172554' : '#f8fafc'}" font-size="11" font-weight="800" text-anchor="middle" dominant-baseline="middle" ${commonTextStyle}>${escapeSvgText(value)}</text>`);
+        });
+      });
+    } else if (visual.model === 'place-value') {
+      viewHeight = 130;
+      const bars = (visual.bars || []).slice(0, 3);
+      bars.forEach((bar, index) => {
+        const x = 8 + index * 180;
+        shapes.push(`<rect x="${x}" y="20" width="170" height="54" rx="7" fill="#1e3a5f" stroke="#93c5fd" stroke-width="1.2"/>`);
+        labelTexts.push(`<text x="${x + 85}" y="38" fill="#bfdbfe" font-size="11" text-anchor="middle" dominant-baseline="middle" ${commonTextStyle}>${escapeSvgText(bar.place?.[lang] || bar.place?.zh || '')}</text>`);
+        labelTexts.push(`<text x="${x + 85}" y="60" fill="#fef3c7" font-size="18" font-weight="800" text-anchor="middle" dominant-baseline="middle" ${commonTextStyle}>${escapeSvgText(bar.label)}</text>`);
+      });
+    } else if (visual.model === 'fraction') {
+      viewHeight = 116;
+      const denominator = Math.max(1, Math.min(100, Math.floor(Number(visual.denominator) || 1)));
+      const numerator = Math.max(0, Math.min(denominator, Math.floor(Number(visual.numerator) || 0)));
+      const width = 430, x = 55, y = 24;
+      shapes.push(`<rect x="${x}" y="${y}" width="${width}" height="38" rx="5" fill="#1e293b" stroke="#fde68a" stroke-width="1.5"/>`);
+      shapes.push(`<rect x="${x}" y="${y}" width="${width * numerator / denominator}" height="38" rx="5" fill="#fbbf24"/>`);
+      for (let index = 1; index < Math.min(denominator, 10); index += 1) {
+        const lineX = x + width * index / Math.min(denominator, 10);
+        shapes.push(`<line x1="${lineX}" y1="${y}" x2="${lineX}" y2="${y + 38}" stroke="#f8fafc" stroke-opacity=".7" stroke-width="1"/>`);
+      }
+      labelTexts.push(`<text x="270" y="84" fill="#fef3c7" font-size="14" font-weight="800" text-anchor="middle" dominant-baseline="middle" ${commonTextStyle}>${numerator}/${denominator}</text>`);
+    }
+
+    const ariaLabel = isEn ? 'Number bar model' : '數範疇棒形圖';
+    const captionText = caption
+      ? `<text x="280" y="${viewHeight - 8}" fill="#fde68a" font-size="11" font-weight="700" text-anchor="middle" dominant-baseline="middle" ${commonTextStyle}>${caption}</text>`
+      : '';
+    return `<svg viewBox="0 0 560 ${viewHeight}" class="w-full max-w-xl h-auto mx-auto" role="img" aria-label="${ariaLabel}">${shapes.join('')}${labelTexts.join('')}${captionText}</svg>`;
   }
   if (visual.type === 'bar-model') {
     const labels = (visual.labels || []).slice(0, 3);
