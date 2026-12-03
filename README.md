@@ -44,6 +44,16 @@ Run all project tests:
 node --test tests/*.test.js
 ```
 
+Run browser smoke tests with Playwright:
+
+```sh
+npm install
+npx playwright install chromium
+npm run test:e2e
+```
+
+The browser tests start their own local web server on port 8081.
+
 ## Teacher dashboard
 
 Open `teacher.html` and enter the default teacher PIN `2026`. The access flag is kept in `sessionStorage` for the current browser tab. Use the class and name/class-number filters, sort the student list, select a student to inspect mistakes and module results, or export the filtered results as CSV. The dashboard reads all records from the Firestore `players` collection.

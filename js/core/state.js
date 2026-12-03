@@ -29,7 +29,7 @@ export function freshState() {
   const scaffoldStats = {}; MODS.forEach(m => { scaffoldStats[m.id] = emptyScaffoldStats(); });
   const recentAttempts = {}; MODS.forEach(m => { recentAttempts[m.id] = []; });
   return {
-    lang: 'zh', mute: false, stars: 0, updatedAt: 0,
+    lang: 'en', mute: false, stars: 0, updatedAt: 0,
     own: { weapon: [0], cape: [0], pet: [0] },
     eq: { weapon: 0, cape: 0, pet: 0 },
     st, streak: 0, bestStreak: 0, totC: 0, totA: 0,
@@ -48,6 +48,7 @@ export function sanitizeState(p) {
   const sameDailyDate = p.dailyDate === today;
   const s = {
     ...base, ...p,
+    lang: p.lang === 'zh' ? 'zh' : 'en',
     updatedAt: Math.max(0, +p.updatedAt || 0),
     stars: Math.max(0, +p.stars || 0),
     streak: Math.max(0, +p.streak || 0),

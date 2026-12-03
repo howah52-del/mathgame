@@ -160,8 +160,12 @@ export function renderBarChart(spec, mode = 'base', lang = 'zh', scaffoldVisual 
   const values = Array.isArray(spec.values) ? spec.values.slice(0, categories.length).map(Number) : [];
   if (categories.length < 4 || values.length !== categories.length
     || values.some(value => !Number.isInteger(value) || value <= 0)) return '';
+  const requestedDivisions = Number(spec.divisions);
+  const divisions = Number.isInteger(requestedDivisions) && requestedDivisions >= 4 && requestedDivisions <= 10
+    ? requestedDivisions
+    : 10;
   const requestedMax = Number(spec.axisMax);
-  const axisMax = Number.isInteger(requestedMax) && requestedMax > Math.max(...values)
+  const axisMax = Number.isInteger(requestedMax) && requestedMax >= Math.max(...values)
     ? requestedMax
     : Math.ceil(Math.max(...values) / scaleStep) * scaleStep + scaleStep;
   const orientation = spec.orientation === 'horizontal' ? 'horizontal' : 'vertical';
@@ -177,7 +181,6 @@ export function renderBarChart(spec, mode = 'base', lang = 'zh', scaffoldVisual 
   const plot = orientation === 'vertical'
     ? { x: 88, y: 62, width: 424, height: 208 }
     : { x: 168, y: 58, width: 344, height: 220 };
-  const divisions = 10;
   const interval = axisMax / divisions;
   const grids = [];
   const bars = [];
@@ -527,4 +530,35 @@ export function renderScaffoldSVG(visual, lang = 'zh') {
   const expression = escapeSvgText(visual.expression || '□');
   const label = escapeSvgText(visual.label || (isEn ? 'Equation structure' : '算式結構'));
   return `<svg viewBox="0 0 320 76" class="w-full max-w-md h-20 mx-auto" role="img" aria-label="${label}"><rect x="4" y="8" width="312" height="60" rx="12" fill="#172554" stroke="#fbbf24" stroke-width="1.5"/><text x="160" y="48" fill="#fef3c7" font-size="20" font-weight="700" text-anchor="middle" dominant-baseline="middle" stroke="#0b132b" stroke-width="4" stroke-linejoin="round" style="paint-order: stroke fill;">${expression}</text></svg>`;
+}
+
+export function renderShapeSplitScaffold(question, visual, lang = 'zh') {
+  const source = question?.svgBi?.[lang] || question?.svgBi?.zh || visual?.svg?.[lang] || visual?.svg?.zh;
+  if (typeof source !== 'string' || !source.includes('</svg>')) return '';
+  const caption = visual?.caption?.[lang] || visual?.caption?.zh || (lang === 'en'
+    ? 'Pieces created by the cut'
+    : '剪開後的圖形');
+  const markers = (Array.isArray(visual?.parts) ? visual.parts : []).map((part, index) => {
+    const x = Number(part?.x), y = Number(part?.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return '';
+    const color = index % 2 ? '#0e7490' : '#7c3aed';
+    const label = escapeSvgText(part?.label || String.fromCharCode(65 + index));
+    return `<g aria-hidden="true"><circle cx="${x}" cy="${y}" r="9" fill="${color}" fill-opacity=".92" stroke="#fff" stroke-width="1.5"/><text x="${x}" y="${y + 0.5}" fill="#fff" font-size="10" font-weight="900" text-anchor="middle" dominant-baseline="middle" stroke="#0b132b" stroke-width="3" stroke-linejoin="round" style="paint-order:stroke fill;">${label}</text></g>`;
+  }).join('');
+  const accessibleSvg = source.replace('<svg ', `<svg role="img" aria-label="${escapeSvgText(caption)}" `);
+  return accessibleSvg.replace('</svg>', `${markers}</svg>`);
+}
+
+export function renderQuadrilateralFacts(visual, lang = 'zh') {
+  const facts = Array.isArray(visual?.facts) ? visual.facts.slice(0, 3) : [];
+  if (!facts.length) return '';
+  const rows = facts.map((fact, index) => {
+    const y = 8 + index * 48;
+    const label = escapeSvgText(fact.label?.[lang] || fact.label?.zh || '');
+    const detail = escapeSvgText(fact.detail?.[lang] || fact.detail?.zh || '');
+    const fill = index % 2 ? '#243b53' : '#1e3150';
+    return `<rect x="4" y="${y}" width="312" height="45" rx="7" fill="${fill}" stroke="#64748b"/><text x="16" y="${y + 13}" text-anchor="start" fill="#fde68a" font-size="11" font-weight="800" dominant-baseline="middle" stroke="#0b132b" stroke-width="3" stroke-linejoin="round" style="paint-order:stroke fill;">${label}</text><text x="16" y="${y + 35}" text-anchor="start" fill="#f8fafc" font-size="10" dominant-baseline="middle" stroke="#0b132b" stroke-width="3" stroke-linejoin="round" style="paint-order:stroke fill;">${detail}</text>`;
+  }).join('');
+  const title = lang === 'en' ? 'Quadrilateral properties' : '四邊形特徵比較';
+  return `<svg viewBox="0 0 320 ${16 + facts.length * 48}" class="w-full max-w-md h-auto mx-auto" role="img" aria-label="${title}">${rows}</svg>`;
 }

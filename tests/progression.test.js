@@ -12,6 +12,13 @@ const question = (modId = "m1", subType = "m1_2x2") => ({
   q: { zh: "計算題", en: "Calculation" }
 });
 
+test("new and invalid saves default to English while explicit Chinese preference is kept", () => {
+  assert.equal(freshState().lang, "en");
+  assert.equal(sanitizeState({}).lang, "en");
+  assert.equal(sanitizeState({ lang: "zh" }).lang, "zh");
+  assert.equal(sanitizeState({ lang: "fr" }).lang, "en");
+});
+
 test("daily bounty tracks today's correct answers and can only be claimed once", () => {
   replaceState(freshState());
   for (let i = 0; i < 4; i++) recordSubAttempt(question(), true);

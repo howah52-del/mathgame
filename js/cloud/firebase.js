@@ -203,7 +203,7 @@ import { db } from "./firebase-db.js";
   // 1. 注入頂部 Online 狀態列同彈窗
   const navBar = document.getElementById("nav-bar");
   const bar = document.createElement("div");
-  bar.className = "card rounded-2xl p-2.5 sm:p-3 mb-3 flex flex-wrap items-center justify-between gap-2 border-sky-400/35";
+  bar.className = "online-status-bar card rounded-2xl p-2.5 sm:p-3 mb-3 flex flex-wrap items-center justify-between gap-2 border-sky-400/35";
   navBar.parentNode.insertBefore(bar, navBar);
 
   const modal = document.createElement("div");

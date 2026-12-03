@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { BOSSES, MODS, SUB_NAMES } from '../js/config/constants.js';
+import { tx } from '../js/config/i18n.js';
 import { GEN, makeQ } from '../js/math/generators.js';
-import { renderBarChart, renderGeometryDiagram, renderScaffoldSVG } from '../js/ui/svg-assets.js';
+import { renderBarChart, renderGeometryDiagram, renderQuadrilateralFacts, renderScaffoldSVG } from '../js/ui/svg-assets.js';
+import { createScaffoldSession, renderScaffoldPanel, submitScaffoldStep } from '../js/ui/scaffold-panel.js';
 
 function assertGeometryTextFits(svg, context, viewHeight = 360) {
   const boxes = [...svg.matchAll(/<text\b([^>]*)>(.*?)<\/text>/g)].map(([, attributes, content]) => {
@@ -118,6 +120,18 @@ function assertPositiveIntegerLengths(question, modId, iteration) {
   }
 }
 
+function polygonSideLengths(points) {
+  const vertices = points.split(/\s+/).map(point => point.split(',').map(Number));
+  return vertices.map((point, index) => {
+    const next = vertices[(index + 1) % vertices.length];
+    return Math.hypot(next[0] - point[0], next[1] - point[1]);
+  });
+}
+
+function gcdForTest(a, b) {
+  return b ? gcdForTest(b, a % b) : a;
+}
+
 const generatorIds = MODS.map(mod => mod.id);
 const generatedSubTypes = new Set();
 const conversionDirections = new Set();
@@ -140,6 +154,18 @@ for (const modId of generatorIds) {
       `${modId} question ${i}: incomplete scaffold`);
     assert.ok(question.scaffold.subSteps.every(step => step.prompt?.zh && step.prompt?.en && step.answer !== undefined),
       `${modId} question ${i}: incomplete scaffold sub-step`);
+    for (const level of [1, 2, 3]) {
+      const session = { ...createScaffoldSession(), level };
+      const html = renderScaffoldPanel(
+        question,
+        session,
+        'zh',
+        key => tx(key, 'zh'),
+        value => typeof value === 'string' ? value : value?.zh || value?.en || ''
+      );
+      assert.match(html, level === 1 ? /第 1 層/ : level === 2 ? /第 2 層/ : /第 3 層/,
+        `${modId} question ${i}: scaffold level ${level} did not render`);
+    }
     assert.equal(question.opts.length, 4, `${modId} question ${i}: expected four options`);
     const optionValues = question.opts.map(option => String(option.v ?? option.zh ?? option.en));
     assert.equal(new Set(optionValues).size, 4, `${modId} question ${i}: duplicate options`);
@@ -256,6 +282,26 @@ for (const modId of generatorIds) {
     }
     if (question.subType === 'm11_dec_convert') {
       conversionDirections.add(question.q.zh.includes('把分數') ? 'fraction-to-decimal' : 'decimal-to-fraction');
+      if (question.q.zh.includes('把小數')) {
+        const decimal = Number(question.q.zh.match(/小數 (\d+\.\d+)/)?.[1]);
+        const [numerator, denominator] = question.answer.split('/').map(Number);
+        assert.ok(Number.isFinite(decimal) && Number.isInteger(numerator) && Number.isInteger(denominator),
+          `m11 question ${i}: malformed decimal-to-fraction question or answer`);
+        assert.equal(numerator / denominator, decimal,
+          `m11 question ${i}: fraction answer does not equal the decimal`);
+        assert.equal(gcdForTest(numerator, denominator), 1,
+          `m11 question ${i}: fraction answer is not in simplest form`);
+        for (const option of question.opts) {
+          if (option.v === question.answer) continue;
+          const [optionNumerator, optionDenominator] = option.v.split('/').map(Number);
+          assert.notEqual(optionNumerator * denominator, numerator * optionDenominator,
+            `m11 question ${i}: a distractor is equivalent to the correct fraction`);
+        }
+      } else {
+        const [, numerator, denominator] = question.q.zh.match(/分數 (\d+)\/(\d+)/) || [];
+        assert.equal(Number(question.answer), Number(numerator) / Number(denominator),
+          `m11 question ${i}: decimal answer does not equal the fraction`);
+      }
     }
     if (question.numAns !== undefined && question.numAns !== null) {
       assert.equal(String(selected.v ?? selected.zh), String(question.numAns),
@@ -309,6 +355,103 @@ for (const visual of [
     `${visual.type}: text must render above the visual shapes`);
   assert.ok([...scaffoldSvg.matchAll(/<text\b[^>]*>/g)].every(match => /stroke="#0b132b"/.test(match[0])),
     `${visual.type}: text must have a contrast outline`);
+}
+
+for (const subType of [
+  'm4_sq_diag', 'm4_para_vert', 'm4_trap_para', 'm4_eqtri_join', 'm4_rect_corner',
+  'm4_rtrap_join', 'm4_para_diag', 'm4_rect_mid', 'm4_tangram_2', 'm4_trap_mid'
+]) {
+  const question = makeQ('m4', subType);
+  assert.equal(question.scaffold.visual.type, 'shape-split',
+    `${subType}: expected a shape-specific visual scaffold`);
+  assert.equal(question.scaffold.subSteps.at(-1).answer, question.answer.zh,
+    `${subType}: final scaffold step should match the question answer`);
+  const polygons = [...question.svgBi.en.matchAll(/<polygon points="([^"]+)"/g)].map(([, points]) => polygonSideLengths(points));
+  if (subType === 'm4_eqtri_join') {
+    assert.equal(polygons.length, 2);
+    for (const triangle of polygons) {
+      assert.ok(Math.max(...triangle) - Math.min(...triangle) < 0.001,
+        'm4_eqtri_join: diagram triangles must be equilateral as stated');
+    }
+  }
+  if (subType === 'm4_rtrap_join') {
+    assert.equal(polygons.length, 2);
+    const [first, second] = polygons.map(sides => sides.map(value => Math.round(value * 1000)).sort((a, b) => a - b));
+    assert.deepEqual(second, first, 'm4_rtrap_join: diagram trapeziums must be congruent');
+  }
+
+  const levelTwo = renderScaffoldPanel(
+    question,
+    { ...createScaffoldSession(), level: 2 },
+    'zh',
+    key => tx(key, 'zh'),
+    value => typeof value === 'string' ? value : value?.zh || value?.en || ''
+  );
+  assert.match(levelTwo, /<svg role="img" aria-label=/,
+    `${subType}: level 2 should reuse the actual question diagram`);
+  assert.match(levelTwo, />A<\/text>/, `${subType}: level 2 should identify piece A`);
+  if (subType !== 'm4_rect_corner') {
+    assert.match(levelTwo, />B<\/text>/, `${subType}: level 2 should identify piece B`);
+  }
+
+  const session = { ...createScaffoldSession(), level: 3 };
+  for (const step of question.scaffold.subSteps) {
+    assert.equal(submitScaffoldStep(session, question, step.answer).correct, true,
+      `${subType}: scaffold step answer should be accepted`);
+  }
+}
+
+for (const subType of ['m3_shape', 'm3_rel']) {
+  const question = makeQ('m3', subType);
+  assert.ok(['quadrilateral-analysis', 'quadrilateral-facts'].includes(question.scaffold.visual.type),
+    `${subType}: expected a quadrilateral-specific visual scaffold`);
+  const levelTwo = renderScaffoldPanel(
+    question,
+    { ...createScaffoldSession(), level: 2 },
+    'zh',
+    key => tx(key, 'zh'),
+    value => typeof value === 'string' ? value : value?.zh || value?.en || ''
+  );
+  assert.match(levelTwo, /<svg/,
+    `${subType}: level 2 should render a shape diagram or property comparison`);
+  if (subType === 'm3_rel') {
+    assertGeometryTextFits(renderQuadrilateralFacts(question.scaffold.visual, 'en'), 'm3 relation facts', 120);
+    if (question.q.en.includes('maximum number of right angles')) {
+      assert.equal(question.answer.en, '2 right angles',
+        'a trapezium with exactly one parallel pair can have at most 2 right angles');
+      assert.match(question.exp.en, /Three right angles force the fourth to be right/);
+    }
+  }
+  assert.doesNotMatch(levelTwo, /算式結構|Equation structure|>□</,
+    `${subType}: level 2 should not show a generic equation placeholder`);
+  const session = { ...createScaffoldSession(), level: 3 };
+  for (const step of question.scaffold.subSteps) {
+    assert.equal(submitScaffoldStep(session, question, step.answer).correct, true,
+      `${subType}: scaffold step answer should be accepted`);
+  }
+}
+
+for (const subType of ['m9_read', 'm9_diff', 'm9_sum', 'm9_ext']) {
+  const question = makeQ('m9', subType);
+  assert.equal(question.scaffold.visual.type, 'bar-chart-overlay',
+    `${subType}: expected a chart-specific visual scaffold`);
+  assert.equal(question.scaffold.visual.chart.scaleStep, Number(question.scaffold.step1Hint.zh.match(/\d+/)?.[0]),
+    `${subType}: scaffold chart should retain the question scale`);
+  const levelTwo = renderScaffoldPanel(
+    question,
+    { ...createScaffoldSession(), level: 2 },
+    'zh',
+    key => tx(key, 'zh'),
+    value => typeof value === 'string' ? value : value?.zh || value?.en || ''
+  );
+  assert.match(levelTwo, /aria-label="棒形圖"/, `${subType}: level 2 should render the actual chart`);
+  assert.doesNotMatch(levelTwo, /算式結構|Equation structure|>□</,
+    `${subType}: level 2 should not show a generic equation placeholder`);
+  const session = { ...createScaffoldSession(), level: 3 };
+  for (const step of question.scaffold.subSteps) {
+    assert.equal(submitScaffoldStep(session, question, step.answer).correct, true,
+      `${subType}: scaffold step answer should be accepted`);
+  }
 }
 
 for (const subType of ['m8_mix_mul_add', 'm8_mix_div_sub', 'm8_mix_bracket', 'm8_mix_word',

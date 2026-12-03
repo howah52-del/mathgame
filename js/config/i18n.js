@@ -4,7 +4,7 @@ export const L = {
       mottoPill: '校訓：勤・儉・忠・信 ｜ 明日領袖學校',
       title: 'TWSPS數學大冒險', lang: 'EN', reset: '重置',
       rTitle: '重置榮星冒險進度？', rDesc: '將清除所有榮星積分、裝備、錯題星盒、單元統計與魔王進度，確定重新開始？', cancel: '取消', ok: '確定重置', rDone: '✨ 進度已重置！',
-      tabs: { map: '🗺️ 榮星群島', mistakes: '📦 錯題星盒', quests: '📜 領袖任務', shop: '🛡️ 榮星裝備坊', boss: '⚔️ 暗影試煉', report: '📊 學習成績單' },
+      tabs: { map: '榮星群島', mistakes: '錯題星盒', quests: '領袖任務', shop: '榮星裝備坊', boss: '暗影試煉', report: '學習成績單' },
       mapT: '東華三院蔡榮星小學・P4 榮星群島航圖', mapS: '秉持「勤、儉、忠、信」校訓，點擊任何一座香港小四數學浮空島修煉，成為明日數學領袖！',
       starRule: '★ 三星條件：答對 ≥ 8 題且準確率 ≥ 80%',
       done: '已練', go: '登島', backMap: '← 返回榮星群島', streak: '連擊', next: '下一題 ➜', openChestBtn: '🎁 開啟榮星寶箱！',
@@ -63,7 +63,7 @@ export const L = {
       saveFile: '💾 下載存檔檔 (.txt)', loadFile: '📂 讀取存檔檔', fileOk: '💾 已下載 TWSPS 學期存檔檔！',
       saveOk: '📤 已複製學期存檔碼！可貼上到另一部裝置接關。', loadOk: '🎉 成功載入學期練功進度！', loadErr: '⚠️ 存檔碼格式不正確，請重新複製貼上。',
       urlModToast: '📚 已進入老師指定單元：',
-      trainWeakest: '🎯 一鍵特訓最弱單元',
+      trainWeakest: '一鍵特訓最弱單元',
       weakestToast: '🎯 已鎖定最需加強單元：',
       sndOn: '🔊 音效開啟', sndOff: '🔇 音效靜音', unp: '未練習'
     },
@@ -72,7 +72,7 @@ export const L = {
       mottoPill: 'Diligence · Frugality · Loyalty · Faithfulness | Tomorrow\'s Leaders',
       title: 'TWSPS Math Adventure', lang: '繁中', reset: 'Reset',
       rTitle: 'Reset Adventure Progress?', rDesc: 'This clears all Star Points, gear, Mistake Box, module stats, and Boss progress. Start fresh?', cancel: 'Cancel', ok: 'Confirm Reset', rDone: '✨ Progress reset!',
-      tabs: { map: '🗺️ Wing Sing Isles', mistakes: '📦 Mistake Box', quests: '📜 Leader Quests', shop: '🛡️ Armory', boss: '⚔️ Shadow Trials', report: '📊 Report Card' },
+      tabs: { map: 'Wing Sing Isles', mistakes: 'Mistake Box', quests: 'Leader Quests', shop: 'Armory', boss: 'Shadow Trials', report: 'Report Card' },
       mapT: 'TWGHs Tsoi Wing Sing Primary School · P4 Isles', mapS: 'Upholding "Diligence, Frugality, Loyalty & Faithfulness"—master HK P4 Math islands!',
       starRule: '★ 3-Star Goal: ≥ 8 correct & ≥ 80% accuracy',
       done: 'Done', go: 'Go', backMap: '← Back to Isles', streak: 'Combo', next: 'Next ➜', openChestBtn: '🎁 Open Leader Chest!',
@@ -131,11 +131,11 @@ export const L = {
       saveFile: '💾 Download .txt Save', loadFile: '📂 Load .txt File', fileOk: '💾 TWSPS semester save file downloaded!',
       saveOk: '📤 Semester save code copied!', loadOk: '🎉 Semester progress restored!', loadErr: '⚠️ Invalid save code. Please check and try again.',
       urlModToast: '📚 Teacher-assigned module: ',
-      trainWeakest: '🎯 Train Weakest Module',
+      trainWeakest: 'Train Weakest Module',
       weakestToast: '🎯 Targeting weakest module: ',
       sndOn: '🔊 Sound ON', sndOff: '🔇 Muted', unp: 'Unpracticed'
     }
   };
 
-export const bi = (value, lang = 'zh') => (value ? (value[lang] ?? value.zh ?? '') : '');
-export const tx = (key, lang = 'zh') => L[lang]?.[key] ?? key;
+export const bi = (value, lang = 'en') => (value ? (value[lang] ?? value.en ?? value.zh ?? '') : '');
+export const tx = (key, lang = 'en') => L[lang]?.[key] ?? key;

@@ -1,4 +1,4 @@
-import { renderGeometryDiagram, renderScaffoldSVG } from './svg-assets.js';
+import { renderBarChart, renderGeometryDiagram, renderQuadrilateralFacts, renderScaffoldSVG, renderShapeSplitScaffold } from './svg-assets.js';
 
 const escapeHtml = value => String(value ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -70,27 +70,56 @@ export function submitScaffoldStep(session, q, value) {
 
 export function renderScaffoldPanel(q, session, lang, tx, bi, { hideUnlockButton = false } = {}) {
   const level = session.level;
-  const largeGeometry = ['m12', 'm13', 'm14'].includes(q?.modId);
-  const steps = q?.scaffold?.subSteps || [];
+  const largeGeometry = ['m9', 'm12', 'm13', 'm14'].includes(q?.modId);
+  const text = value => {
+    if (typeof value === 'string') return value;
+    if (value && typeof value === 'object') return String(value[lang] ?? value.zh ?? value.en ?? '');
+    return '';
+  };
+  const scaffold = q?.scaffold && typeof q.scaffold === 'object' ? q.scaffold : {};
+  const answer = q?.numAns ?? q?.opts?.[q?.ansIdx]?.v ?? q?.opts?.[q?.ansIdx]?.zh ?? q?.answer ?? '';
+  const steps = Array.isArray(scaffold.subSteps) && scaffold.subSteps.length
+    ? scaffold.subSteps
+    : [{
+        prompt: { zh: '完成這道題目，答案是多少？', en: 'Solve the question. What is the answer?' },
+        answer: String(answer)
+      }];
   const activeStep = steps[session.stepIndex];
   let content = `<p class="text-xs text-slate-400">${tx('scaffoldWait')}</p>`;
   if (level >= 1) {
-    content = `<div class="space-y-2"><h3 class="font-black text-amber-200">${tx('scaffoldTier1')}</h3><p class="text-sm text-amber-100">${escapeHtml(bi(q.scaffold.step1Hint))}</p></div>`;
+    const hint = text(scaffold.step1Hint) || (lang === 'en'
+      ? 'Identify the numbers and key words, then decide what to do first.'
+      : '先圈出題目中的數字和關鍵字，想一想應先做哪一步。');
+    content = `<div class="space-y-2"><h3 class="font-black text-amber-200">${tx('scaffoldTier1')}</h3><p class="text-sm text-amber-100">${escapeHtml(hint)}</p></div>`;
   }
   if (level >= 2) {
     const isGeometry = ['m5', 'm12', 'm13', 'm14'].includes(q?.modId) && q?.diagram;
+    const isShapeSplit = q?.modId === 'm4' && scaffold.visual?.type === 'shape-split';
+    const isQuadrilateral = q?.modId === 'm3' && scaffold.visual?.type === 'quadrilateral-analysis';
+    const isQuadrilateralFacts = q?.modId === 'm3' && scaffold.visual?.type === 'quadrilateral-facts';
+    const isBarChart = q?.modId === 'm9' && scaffold.visual?.type === 'bar-chart-overlay';
+    const hasFigureCaption = isShapeSplit || isQuadrilateral || isBarChart;
     const visual = isGeometry
-      ? renderGeometryDiagram(q.diagram, lang, 'scaffold', q.scaffold?.visual)
-      : renderScaffoldSVG(q?.scaffold?.visual, lang);
-    const skeleton = q?.scaffold?.visual?.expression;
-    content += `<div class="mt-3 space-y-2"><h3 class="font-black text-sky-200">${tx('scaffoldTier2')}</h3>${visual ? `<div class="rounded-xl bg-slate-950/60 ${largeGeometry ? 'p-1' : 'p-2'}">${visual}</div>` : ''}${!visual && skeleton ? `<p class="font-mono text-lg text-sky-100">${escapeHtml(skeleton)}</p>` : ''}</div>`;
+      ? renderGeometryDiagram(q.diagram, lang, 'scaffold', scaffold.visual)
+      : isShapeSplit || isQuadrilateral
+        ? renderShapeSplitScaffold(q, scaffold.visual, lang)
+        : isQuadrilateralFacts
+          ? renderQuadrilateralFacts(scaffold.visual, lang)
+          : isBarChart
+            ? renderBarChart(scaffold.visual.chart, 'scaffold', lang, scaffold.visual)
+      : renderScaffoldSVG(scaffold.visual, lang);
+    const skeleton = scaffold.visual?.expression;
+    const fallback = lang === 'en'
+      ? 'Break the problem into smaller numbers or steps, then check the operation.'
+      : '先把題目拆成較小的數字或步驟，再確認要用的運算。';
+    content += `<div class="mt-3 space-y-2"><h3 class="font-black text-sky-200">${tx('scaffoldTier2')}</h3>${visual ? `<div class="rounded-xl bg-slate-950/60 ${largeGeometry ? 'p-1' : 'p-2'}">${visual}</div>` : ''}${hasFigureCaption ? `<p class="text-sm text-sky-100">${escapeHtml(text(scaffold.visual.caption))}</p>` : ''}${!visual && skeleton ? `<p class="font-mono text-lg text-sky-100">${escapeHtml(skeleton)}</p>` : ''}${!visual && !skeleton ? `<p class="text-sm text-sky-100">${escapeHtml(fallback)}</p>` : ''}</div>`;
   }
   if (level >= 3) {
     const priorSteps = steps.slice(0, session.stepIndex).map(item =>
-      `<li class="text-emerald-200">✓ ${escapeHtml(bi(item.prompt, lang))} <strong>${escapeHtml(item.answer)}</strong></li>`
+      `<li class="text-emerald-200">✓ ${escapeHtml(text(item.prompt) || text(item.prompt?.[lang]))} <strong>${escapeHtml(item.answer)}</strong></li>`
     ).join('');
     const stepContent = activeStep
-      ? `<p class="mb-2 text-sm text-violet-100">${escapeHtml(bi(activeStep.prompt, lang))}</p>
+      ? `<p class="mb-2 text-sm text-violet-100">${escapeHtml(text(activeStep.prompt) || (lang === 'en' ? 'Enter the answer for this step.' : '請輸入這一步的答案。'))}</p>
         <form data-scaffold-form class="flex flex-wrap gap-2">
           <label class="sr-only" for="scaffold-answer">${tx('scaffoldStepPrompt')}</label>
           <input id="scaffold-answer" data-scaffold-input autocomplete="off" inputmode="decimal" class="min-w-0 flex-1 rounded-xl border border-violet-300/50 bg-slate-950 px-3 py-2 text-white" placeholder="${tx('scaffoldStepPrompt')}" required>

@@ -196,6 +196,7 @@ export function startGame() {
 
   function updateHUD() {
     const s = getStats();
+    document.documentElement.lang = state.lang === 'zh' ? 'zh-HK' : 'en';
     document.getElementById('hud-school-tag').textContent = tx('schoolFull');
     document.getElementById('hud-motto').textContent = `${bi(getRank())} ｜ ${tx('mottoPill')}`;
     document.getElementById('hud-title').textContent = tx('title');
@@ -207,14 +208,16 @@ export function startGame() {
     document.getElementById('hud-boss').textContent = `${state.bosses.length}/10`;
     document.getElementById('btn-mute').textContent = state.mute ? '🔇' : '🔊';
     document.getElementById('btn-lang').textContent = tx('lang');
-    document.getElementById('btn-reset').textContent = `🔄 ${tx('reset')}`;
+    document.getElementById('btn-reset').textContent = tx('reset');
+    document.getElementById('btn-reset').setAttribute('aria-label', tx('reset'));
+    document.getElementById('btn-reset').title = tx('reset');
     document.getElementById('hud-avatar').innerHTML = renderPrinceSVG(state.eq, 58);
 
     const qBadge = claimableCount(), mBadge = state.mistakes.length;
     document.getElementById('nav-bar').innerHTML = VIEW_TABS.map(k => {
       const cnt = k === 'quests' ? qBadge : k === 'mistakes' ? mBadge : 0;
       const bg = k === 'mistakes' ? 'bg-amber-500 text-slate-950' : 'bg-rose-500 text-white';
-      return `<button data-tab="${k}" class="relative shrink-0 px-4 py-2.5 rounded-2xl text-sm font-extrabold transition ${tab === k ? 'gold-btn' : 'sky-btn text-slate-200'}">
+      return `<button data-tab="${k}" class="game-nav-btn relative shrink-0 text-sm font-extrabold ${tab === k ? 'is-active' : ''}">
         ${L[state.lang].tabs[k]}${cnt ? `<span class="ml-1.5 inline-flex items-center justify-center px-1.5 min-w-[20px] h-5 rounded-full ${bg} text-[11px] font-black">${cnt}</span>` : ''}
       </button>`;
     }).join('');
@@ -270,9 +273,9 @@ export function startGame() {
       <section class="card rounded-3xl p-4 sm:p-6">
         <div class="flex flex-wrap items-end justify-between gap-2 mb-4">
           <div>
-            <h2 class="text-xl sm:text-2xl font-black text-amber-200">🗺️ ${tx('mapT')}</h2>
-            <p class="text-xs sm:text-sm text-slate-300 mt-1">${tx('mapS')}</p>
-            <div class="mt-1.5 inline-block px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/35 text-[11px] font-extrabold text-amber-200">${tx('starRule')}</div>
+            <h2 class="text-xl sm:text-2xl font-black text-amber-200">${tx('mapT')}</h2>
+            <p class="game-map-description text-xs sm:text-sm text-slate-300 mt-1">${tx('mapS')}</p>
+            <div class="game-map-star-rule mt-1.5 inline-block px-2.5 py-0.5 rounded-lg bg-amber-400/15 border border-amber-300/35 text-[11px] font-extrabold text-amber-200">${tx('starRule')}</div>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <button id="map-weakest" class="sky-btn px-3.5 py-1.5 rounded-xl text-xs font-extrabold text-sky-200 border-sky-400/40">${tx('trainWeakest')}</button>
@@ -311,7 +314,7 @@ export function startGame() {
           <div class="flex justify-center gap-2 mb-4">
             ${[0, 1, 2, 3, 4].map(i => `<span class="w-8 h-8 rounded-full flex items-center justify-center text-sm font-black ${roundRec[i] ? 'bg-emerald-500/25 border-2 border-emerald-400 text-emerald-200' : 'bg-rose-500/25 border-2 border-rose-400 text-rose-200'}">${roundRec[i] ? '✓' : '✕'}</span>`).join('')}
           </div>
-          <div class="p-4 rounded-2xl bg-slate-950/75 border border-amber-300/40 mb-5">
+          <div class="surface-inset mb-5 p-4">
             <div class="text-xs text-slate-400 font-bold mb-1">${tx('chestScore')}</div>
             <div class="text-2xl font-black text-white mb-2">${okCnt} / 5</div>
             <div class="inline-block px-4 py-1.5 rounded-xl bg-amber-400/20 border border-amber-300/50 text-amber-200 font-black">+${chestRw}⭐</div>
@@ -421,9 +424,16 @@ export function startGame() {
     if (scaffoldForm) scaffoldForm.onsubmit = event => {
       event.preventDefault();
       if (!pScaffold || pAns) return;
-      const result = submitScaffoldStep(pScaffold, q, app.querySelector('[data-scaffold-input]')?.value);
+      const input = app.querySelector('[data-scaffold-input]');
+      const userAnswer = input?.value;
+      const result = submitScaffoldStep(pScaffold, q, userAnswer);
       SFX.click();
-      if (result.correct) pScaffold.wrongMessage = '';
+      if (result.correct) {
+        pScaffold.wrongMessage = '';
+      } else {
+        recordMistake(q, userAnswer, pScaffold.level);
+        save();
+      }
       render();
     };
     const kpBtn = document.getElementById('b-kp');
@@ -501,6 +511,8 @@ export function startGame() {
           pScaffold.wrongAttempts++;
           pScaffold.wrongMessage = tx(pScaffold.wrongAttempts === 1 ? 'scaffoldWrong1' : 'scaffoldWrong2');
           advanceScaffold(pScaffold, pScaffold.wrongAttempts + 1);
+          recordMistake(q, res.val, pScaffold.level);
+          save();
           kpVal = '';
           practiceArenaFeedback = 'shield';
           SFX.wrong();
@@ -523,6 +535,8 @@ export function startGame() {
           pScaffold.wrongAttempts++;
           pScaffold.wrongMessage = tx(pScaffold.wrongAttempts === 1 ? 'scaffoldWrong1' : 'scaffoldWrong2');
           advanceScaffold(pScaffold, pScaffold.wrongAttempts + 1);
+          recordMistake(q, q.opts[ch], pScaffold.level);
+          save();
           practiceArenaFeedback = 'shield';
           SFX.wrong();
           render();
@@ -605,7 +619,7 @@ export function startGame() {
       const svg = item.svgBi ? item.svgBi[state.lang] : '';
       const diagram = item.diagram ? renderGeometryDiagram(item.diagram, state.lang, 'base', item.scaffold?.visual) : '';
       return `
-        <div class="p-4 rounded-2xl bg-slate-950/75 border border-slate-700/80">
+        <div class="surface-inset p-4">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-black" style="color:${m.c}">${m.code} · ${bi(m.topic)}</span>
@@ -635,7 +649,7 @@ export function startGame() {
       <section class="card rounded-3xl p-4 sm:p-6">
         <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
           <div>
-            <h2 class="text-xl sm:text-2xl font-black text-amber-200">📦 ${tx('mTitle')}</h2>
+            <h2 class="text-xl sm:text-2xl font-black text-amber-200">${tx('mTitle')}</h2>
             <p class="text-xs sm:text-sm text-slate-300 mt-1">${tx('mSub')}</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -680,7 +694,7 @@ export function startGame() {
         <section class="card rounded-3xl p-6 max-w-lg mx-auto text-center">
           <div class="text-5xl mb-2">${r.cleared > 0 ? '🏆' : '💪'}</div>
           <h2 class="text-2xl font-black text-amber-200 mb-3">${title}</h2>
-          <div class="grid grid-cols-2 gap-3 p-4 rounded-2xl bg-slate-950/75 border border-amber-300/35 mb-5">
+          <div class="surface-inset mb-5 grid grid-cols-2 gap-3 p-4">
             <div><div class="text-xs text-slate-400 font-bold">${tx('revCleared')}</div><div class="text-2xl font-black text-emerald-300">${r.cleared} / ${total}</div></div>
             <div><div class="text-xs text-slate-400 font-bold">${tx('revEarn')}</div><div class="text-2xl font-black text-amber-300">+${r.earned}⭐</div></div>
           </div>
@@ -837,7 +851,7 @@ export function startGame() {
     const rows = QUESTS.map(q => {
       const done = state.claimedQ.includes(q.id), cur = Math.min(q.tgt, q.fn(state)), pct = Math.round((cur / q.tgt) * 100);
       return `
-        <div class="p-4 rounded-2xl bg-slate-950/75 border ${done ? 'border-emerald-400/35' : 'border-slate-700/80'} flex flex-wrap items-center justify-between gap-3">
+        <div class="surface-inset ${done ? 'is-complete' : ''} flex flex-wrap items-center justify-between gap-3 p-4">
           <div class="flex-1 min-w-[200px]">
             <div class="flex items-center gap-2 mb-1">
               <h3 class="text-sm sm:text-base font-black text-white">${bi(q.n)}</h3>
@@ -861,7 +875,7 @@ export function startGame() {
 
     app.innerHTML = `
       <section class="card rounded-3xl p-4 sm:p-6">
-        <h2 class="text-xl sm:text-2xl font-black text-amber-200">📜 ${tx('qTitle')}</h2>
+        <h2 class="text-xl sm:text-2xl font-black text-amber-200">${tx('qTitle')}</h2>
         <p class="text-xs sm:text-sm text-slate-300 mt-1 mb-5">${tx('qSub')}</p>
         <div class="p-4 rounded-2xl bg-gradient-to-r from-amber-500/20 to-indigo-900/50 border border-amber-300/50 mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -910,7 +924,7 @@ export function startGame() {
       const eqd = state.eq[shopCat] === it.t;
       const canForge = !owned && it.t === maxOwnedTier + 1;
       return `
-        <div class="gear-card p-3 sm:p-4 rounded-2xl bg-slate-950/75 border ${eqd ? 'is-equipped border-amber-300 shadow-lg' : canForge ? 'is-forgeable border-amber-400/70' : owned ? 'border-emerald-400/35' : 'border-slate-700/80'} flex flex-col justify-between">
+        <div class="surface-inset gear-card p-3 sm:p-4 ${eqd ? 'is-equipped border-amber-300 shadow-lg' : canForge ? 'is-forgeable border-amber-400/70' : owned ? 'border-emerald-400/35' : 'border-slate-700/80'} flex flex-col justify-between">
           <div>
             <div class="flex items-center justify-between gap-2 mb-1">
               <span class="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-black text-amber-200">${it.t === 0 ? tx('starter') : `Tier ${it.t}`}</span>
@@ -935,7 +949,7 @@ export function startGame() {
               : owned
                 ? `<button data-geq="${it.t}" class="sky-btn w-full py-2 rounded-xl text-xs font-extrabold text-sky-200">${tx('eq')}</button>`
                 : canForge
-                  ? `<button data-gbuy="${it.t}" class="gold-btn w-full py-2 rounded-xl text-xs font-black">🔨 ${tx('buy')} (${it.p}⭐)</button>`
+                  ? `<button data-gbuy="${it.t}" class="gold-btn w-full py-2 rounded-xl text-xs font-black">${tx('buy')} (${it.p}⭐)</button>`
                   : `<button disabled class="w-full py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs font-bold text-slate-500">${tx('needPrevGear')} Tier ${it.t - 1}</button>`}
           </div>
         </div>`;
@@ -945,7 +959,7 @@ export function startGame() {
       <section class="card rounded-3xl p-4 sm:p-6">
         <div class="flex flex-wrap items-end justify-between gap-2 mb-4">
           <div>
-            <h2 class="text-xl sm:text-2xl font-black text-amber-200">🛡️ ${tx('sTitle')}</h2>
+            <h2 class="text-xl sm:text-2xl font-black text-amber-200">${tx('sTitle')}</h2>
             <p class="text-xs sm:text-sm text-slate-300 mt-1">${tx('sSub')}</p>
           </div>
           <div class="shop-progress">
@@ -1109,7 +1123,7 @@ export function startGame() {
       const masteryHint = b.mastery ? ` · ${tx('masteryReq')}` : '';
 
       return `
-        <div class="p-4 rounded-3xl bg-slate-950/75 border ${cleared ? 'border-emerald-400/40' : prevOk && prereqOk ? 'border-amber-300/40' : 'border-slate-800'} flex flex-col justify-between">
+        <div class="surface-inset boss-list-card ${cleared ? 'is-cleared' : prevOk && prereqOk ? 'is-ready' : ''} flex flex-col justify-between p-4">
           <div>
             <div class="flex items-center justify-between gap-2 mb-1">
               <span class="px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-xs font-black" style="color:${b.c}">Boss #${b.id}</span>
@@ -1138,7 +1152,7 @@ export function startGame() {
       <section class="card rounded-3xl p-4 sm:p-6">
         <div class="flex flex-wrap items-end justify-between gap-2 mb-4">
           <div>
-            <h2 class="text-xl sm:text-2xl font-black text-amber-200">⚔️ ${tx('bTitle')}</h2>
+            <h2 class="text-xl sm:text-2xl font-black text-amber-200">${tx('bTitle')}</h2>
             <p class="text-xs sm:text-sm text-slate-300 mt-1">${tx('bSub')}</p>
           </div>
           <span class="px-3 py-1.5 rounded-xl bg-indigo-950 border border-amber-300/35 text-xs font-black text-amber-200">⚡ ${tx('yours')}: ${s.power}</span>
@@ -1249,7 +1263,7 @@ export function startGame() {
         </div>
         <section class="battle-question-card boss-question-card">
           <div class="battle-question-heading">
-            <span>${state.lang === 'zh' ? '🧠 挑戰題目' : '🧠 CHALLENGE QUESTION'} <span class="battle-module-chip">${m.code}</span></span>
+          <span>${state.lang === 'zh' ? '挑戰題目' : 'CHALLENGE QUESTION'} <span class="battle-module-chip">${m.code}</span></span>
             <div class="boss-question-tools">
               <button id="bf-exit" class="sky-btn" aria-label="${tx('backBoss')}">↩ ${tx('backBoss')}</button>
               <button id="bf-ult" ${r.ult < 100 || r.ans ? 'disabled' : ''} class="${r.ult >= 100 ? 'gold-btn' : 'sky-btn'}" aria-label="${tx('ult')}">🌟 ${tx('ult')} (${r.ult}%)</button>
@@ -1529,7 +1543,7 @@ export function startGame() {
     const rows = MODS.map(m => {
       const st = state.st[m.id], a = st.t ? Math.round((st.c / st.t) * 100) : null;
       const bar = a === null ? 'bg-slate-700' : a >= 80 ? 'bg-emerald-400' : a >= 60 ? 'bg-amber-400' : 'bg-rose-400';
-      return `<div class="p-3 rounded-2xl bg-slate-950/70 border border-slate-700/70">
+      return `<div class="surface-inset p-3">
         <div class="flex justify-between text-xs font-bold mb-1.5"><span style="color:${m.c}">${m.code} · ${bi(m.topic)}</span><span class="text-slate-200">${st.c}/${st.t} ${a !== null ? `(${a}%)` : `(${tx('unp')})`}</span></div>
         <div class="h-2 rounded-full bg-slate-800 overflow-hidden"><div class="h-full ${bar}" style="width:${a ?? 0}%"></div></div>
       </div>`;
@@ -1547,7 +1561,7 @@ export function startGame() {
     app.innerHTML = `
       <section class="card rounded-3xl p-4 sm:p-6">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
-          <h2 class="text-xl sm:text-2xl font-black text-amber-200">📊 ${tx('repT')}</h2>
+          <h2 class="text-xl sm:text-2xl font-black text-amber-200">${tx('repT')}</h2>
           <span class="px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/45 text-xs font-black text-amber-200">${tx('rankLbl')}：${bi(getRank())}</span>
         </div>
         <p class="text-xs sm:text-sm text-slate-300 mt-1 mb-5">${tx('repS')}</p>
@@ -1593,7 +1607,7 @@ export function startGame() {
           <button id="r-png" class="gold-btn px-5 py-3 rounded-2xl text-sm font-black">${tx('dlPng')}</button>
           <button id="r-cpy" class="sky-btn px-5 py-3 rounded-2xl text-sm font-extrabold text-sky-200">${tx('copyTxt')}</button>
         </div>
-        <div class="p-4 rounded-2xl bg-slate-950/75 border border-sky-400/30">
+        <div class="surface-inset p-4">
           <h3 class="text-sm font-black text-sky-200 mb-1">${tx('saveBoxT')}</h3>
           <p class="text-xs text-slate-300 mb-3">${tx('saveBoxD')}</p>
           <div class="flex flex-wrap gap-2 mb-2.5">

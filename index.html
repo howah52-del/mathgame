@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-HK">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -21,9 +21,9 @@
 <body>
   <div class="stars-bg" aria-hidden="true"></div>
 
-  <div class="relative z-10 max-w-6xl mx-auto px-3 sm:px-5 pt-3 pb-10">
+  <div class="game-shell relative z-10 max-w-6xl mx-auto px-3 sm:px-5 pt-3 pb-10">
     <!-- Top Permanent HUD: TWGHs Tsoi Wing Sing Primary School -->
-    <header class="card rounded-2xl p-3 sm:p-4 mb-3 border-amber-300/35">
+    <header class="game-header card rounded-2xl p-3 sm:p-4 mb-3 border-amber-300/35">
       <div class="flex flex-wrap items-center justify-between gap-2.5">
         <div class="flex items-center gap-3 min-w-0">
           <button id="hud-avatar" class="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-indigo-950 border-2 border-amber-300/80 shadow-lg overflow-hidden shrink-0 hover:scale-105 transition" title="榮星裝備坊 / TWSPS Armory"></button>
@@ -49,20 +49,20 @@
         <div class="flex items-center gap-2 ml-auto">
           <button id="btn-mute" class="sky-btn px-3 py-2 rounded-xl text-sm font-bold text-amber-200" aria-label="Toggle Sound">🔊</button>
           <button id="btn-lang" class="sky-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold text-sky-200">EN</button>
-          <button id="btn-reset" class="sky-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-bold text-rose-200">🔄</button>
+          <button id="btn-reset" class="sky-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-bold text-rose-200" aria-label="Reset progress" title="Reset progress"></button>
         </div>
       </div>
     </header>
 
     <!-- 6 Navigation Tabs -->
-    <nav id="nav-bar" class="flex gap-2 overflow-x-auto no-sb pb-2 mb-4" aria-label="Navigation"></nav>
+    <nav id="nav-bar" class="game-nav flex gap-2 overflow-x-auto no-sb pb-2 mb-4" aria-label="Navigation"></nav>
 
     <!-- Main Dynamic View -->
     <main id="app" class="min-h-[62vh]"></main>
   </div>
 
   <!-- In-Page Reset Confirmation Modal -->
-  <div id="reset-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+  <div id="reset-modal" class="modal-backdrop fixed inset-0 z-50 hidden items-center justify-center p-4">
     <div class="card rounded-3xl max-w-md w-full p-6 border-amber-400/40">
       <h2 id="rm-title" class="text-xl font-black text-amber-200 mb-2"></h2>
       <p id="rm-desc" class="text-sm text-slate-300 mb-6"></p>
@@ -74,7 +74,7 @@
   </div>
 
   <!-- Toast Stack -->
-  <div id="toasts" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2 w-full max-w-sm px-4"></div>
+  <div id="toasts" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[100] pointer-events-none flex flex-col items-center gap-2 w-full max-w-sm px-4"></div>
 
   <script type="module" src="js/main.js"></script>
   <script type="module" src="js/cloud/firebase.js"></script>

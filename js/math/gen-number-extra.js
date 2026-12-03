@@ -16,6 +16,7 @@ function options(answer, distractors) {
 
 const translated = (zh, en) => ({ zh, en });
 const step = (zh, en, answer) => ({ prompt: translated(zh, en), answer: String(answer) });
+const greatestCommonDivisor = (a, b) => b ? greatestCommonDivisor(b, a % b) : a;
 
 function mixedQuestion({ subType, zh, en, answer, distractors, keywords, visual, subSteps, exp }) {
   const firstStepHints = {
@@ -173,8 +174,9 @@ const GEN_EXTRA = {
       const numerator = rnd(1, denominator - 1);
       const decimal = denominator === 10 ? `0.${numerator}` : `0.${String(numerator).padStart(2, '0')}`;
       const fractionFirst = Math.random() < 0.5;
-      const simplifiedNumerator = denominator === 100 && numerator % 10 === 0 ? numerator / 10 : numerator;
-      const simplifiedDenominator = denominator === 100 && numerator % 10 === 0 ? 10 : denominator;
+      const divisor = greatestCommonDivisor(numerator, denominator);
+      const simplifiedNumerator = numerator / divisor;
+      const simplifiedDenominator = denominator / divisor;
       const answer = `${simplifiedNumerator}/${simplifiedDenominator}`;
       if (fractionFirst) {
         const fraction = `${numerator}/${denominator}`;
@@ -201,16 +203,12 @@ const GEN_EXTRA = {
         };
       }
       const wrongValues = [
-        `${simplifiedNumerator}/${simplifiedDenominator * 10}`,
-        `${simplifiedNumerator + 1}/${simplifiedDenominator}`,
-        `${numerator}/${denominator === 10 ? 100 : 10}`
+        `${numerator}/${denominator * 10}`,
+        `${numerator + 1}/${denominator}`,
+        `${numerator * 10}/${denominator}`
       ];
-      const opts = shuffle([answer, ...wrongValues].filter((value, index, list) => list.indexOf(value) === index).slice(0, 4))
+      const opts = shuffle([answer, ...wrongValues])
         .map(value => ({ zh: value, en: value, v: value }));
-      while (opts.length < 4) {
-        const value = `${numerator + opts.length}/${denominator}`;
-        if (!opts.some(option => option.v === value)) opts.push({ zh: value, en: value, v: value });
-      }
       const ansIdx = opts.findIndex(option => option.v === answer);
       return {
         subType: 'm11_dec_convert',

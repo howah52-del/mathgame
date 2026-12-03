@@ -11,6 +11,172 @@ export const rnd = randInt;
 export const shuf = shuffle;
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 const lcm = (a, b) => (a * b) / gcd(a, b);
+const bi = (zh, en) => ({ zh, en });
+
+function scaffoldStep(zh, en, answer, acceptedAnswers = []) {
+  return {
+    prompt: bi(zh, en),
+    answer: String(answer),
+    ...(acceptedAnswers.length ? { acceptedAnswers } : {})
+  };
+}
+
+function m4Scaffold(subType, answer) {
+  const guides = {
+    m4_sq_diag: {
+      hint: bi('沿紅色對角線看兩邊；先數一數剪開後每一塊的邊數。', 'Follow the red diagonal and count the sides in each piece.'),
+      caption: bi('A、B 是剪開後的兩塊；留意每塊的直角和兩條相等的邊。', 'A and B are the two pieces. Check each piece for a right angle and two equal sides.'),
+      parts: [{ label: 'A', x: 86, y: 70 }, { label: 'B', x: 114, y: 42 }],
+      steps: [
+        ['每一塊有幾條邊？', 'How many sides does each piece have?', 3],
+        ['三角形有一個直角，另外兩條邊相等；「相等」用英文怎樣說？', 'A triangle has a right angle and two equal sides. What is the key property?', '相等', ['equal']]
+      ],
+      final: bi('兩塊各是甚麼三角形？', 'What type of triangle is each piece?')
+    },
+    m4_para_vert: {
+      hint: bi('由紅線分左右兩塊，先數左邊的邊，再檢查右邊四邊形的平行邊和直角。', 'The red line makes a left and a right piece. Count the left piece sides, then check the right quadrilateral for parallel sides and right angles.'),
+      caption: bi('A 是左邊三角形；B 是右邊四邊形。', 'A is the left triangle; B is the right quadrilateral.'),
+      parts: [{ label: 'A', x: 49, y: 60 }, { label: 'B', x: 112, y: 53 }],
+      steps: [
+        ['左邊 A 有幾條邊？', 'How many sides does piece A have?', 3],
+        ['右邊 B 有一組平行對邊和直角，叫甚麼梯形？', 'Piece B has one pair of parallel sides and right angles. What type of trapezium is it?', '直角梯形', ['right trapezium']]
+      ],
+      final: bi('A 和 B 分別是甚麼圖形？', 'What shapes are A and B?'),
+      finalAccepted: ['直角梯形和直角三角形', 'Right trapezium & right triangle']
+    },
+    m4_trap_para: {
+      hint: bi('沿紅線把梯形分成左右兩塊；先看右邊四邊形有幾組平行邊。', 'The red line divides the trapezium into left and right pieces. First check how many pairs of parallel sides the right quadrilateral has.'),
+      caption: bi('A 是左邊三角形；B 的切線與右腰平行。', 'A is the left triangle; the cut line is parallel to the right sloping side of B.'),
+      parts: [{ label: 'A', x: 59, y: 57 }, { label: 'B', x: 130, y: 54 }],
+      steps: [
+        ['左邊 A 有幾條邊？', 'How many sides does piece A have?', 3],
+        ['B 的上下底平行，切線又與右腰平行；B 有幾組平行對邊？', 'B has parallel top and bottom edges, and its cut is parallel to the other side. How many pairs of parallel sides?', 2]
+      ],
+      final: bi('A 和 B 分別是甚麼圖形？', 'What shapes are A and B?'),
+      finalAccepted: ['平行四邊形和三角形', 'Parallelogram & triangle']
+    },
+    m4_eqtri_join: {
+      hint: bi('兩個等邊三角形沿一條邊拼合；先只看拼合後的外框。', 'Join the equilateral triangles along one side. Focus on the outside boundary.'),
+      caption: bi('A、B 是兩塊三角形；中間共用的邊不屬於外框。', 'A and B are the two triangles. Their shared side is inside, not part of the outside boundary.'),
+      parts: [{ label: 'A', x: 78, y: 56 }, { label: 'B', x: 122, y: 56 }],
+      steps: [
+        ['拼合後的外框有幾條邊？', 'How many sides are on the outside boundary after joining?', 4],
+        ['四條外邊都相等，但沒有直角；這種四邊形叫甚麼？', 'All four outside sides are equal, but there are no right angles. What is this quadrilateral called?', '菱形', ['rhombus']]
+      ],
+      final: bi('拼合後是甚麼圖形？', 'What shape is formed?')
+    },
+    m4_rect_corner: {
+      hint: bi('只數剪去角後剩下的外框；新剪口會成為一條新邊。', 'Count the outside boundary after the corner is cut off. The cut creates a new side.'),
+      caption: bi('A 標示剪角後剩下的圖形。', 'A marks the shape that remains after the corner is cut off.'),
+      parts: [{ label: 'A', x: 89, y: 59 }],
+      steps: [
+        ['原本長方形有幾條邊？', 'How many sides did the rectangle have originally?', 4],
+        ['剪去一個角後，外框比原來多幾條邊？', 'After one corner is cut off, how many extra sides are on the outline?', 1]
+      ],
+      final: bi('剩下的圖形共有幾條邊？', 'How many sides does the remaining shape have?')
+    },
+    m4_rtrap_join: {
+      hint: bi('沿斜邊把兩個直角梯形拼合；先數拼合後外框的邊和角。', 'Join the two right trapeziums along their sloping sides. Count the outside edges and check the corners.'),
+      caption: bi('A、B 是兩塊直角梯形；紅線是拼合後藏在內部的共用邊。', 'A and B are the two right trapeziums; the red shared side becomes an interior edge.'),
+      parts: [{ label: 'A', x: 62, y: 51 }, { label: 'B', x: 140, y: 51 }],
+      steps: [
+        ['拼合後的外框有幾條邊？', 'How many sides are on the outside boundary after joining?', 4],
+        ['外框四個角都是直角；這種四邊形叫甚麼？', 'All four outside corners are right angles. What is this quadrilateral called?', '長方形', ['rectangle']]
+      ],
+      final: bi('拼合後是甚麼圖形？', 'What shape is formed?')
+    },
+    m4_para_diag: {
+      hint: bi('找出平行四邊形的對角線，再觀察它把圖形分成幾塊。', 'Find the parallelogram diagonal and observe how many pieces it makes.'),
+      caption: bi('A、B 是對角線兩旁的三角形；比較它們的形狀和大小。', 'A and B are the triangles on either side of the diagonal. Compare their shape and size.'),
+      parts: [{ label: 'A', x: 80, y: 42 }, { label: 'B', x: 120, y: 70 }],
+      steps: [
+        ['對角線把平行四邊形分成幾個三角形？', 'How many triangles does the diagonal make?', 2],
+        ['這兩個三角形的形狀和大小是否完全相同？', 'Are the two triangles exactly the same shape and size?', '相同', ['全等', 'yes', 'congruent']]
+      ],
+      final: bi('兩個三角形是甚麼關係？', 'What is the relationship between the two triangles?'),
+      finalAccepted: ['兩個全等三角形', '兩個相同的三角形', 'Congruent triangles']
+    },
+    m4_rect_mid: {
+      hint: bi('連接兩條長邊的中點後，沿紅線觀察左右兩塊；每塊有四條邊。', 'Join the midpoints of the longer sides. Follow the red line and inspect the left and right pieces.'),
+      caption: bi('A、B 是左右兩塊；檢查每塊是否有四個直角。', 'A and B are the left and right pieces. Check whether each has four right angles.'),
+      parts: [{ label: 'A', x: 64, y: 56 }, { label: 'B', x: 136, y: 56 }],
+      steps: [
+        ['每一塊有幾條邊？', 'How many sides does each piece have?', 4],
+        ['每一塊的四個角都是直角；這種圖形叫甚麼？', 'Each piece has four right angles. What is this shape called?', '長方形', ['rectangle']]
+      ],
+      final: bi('兩塊各是甚麼圖形？', 'What shape is each piece?')
+    },
+    m4_tangram_2: {
+      hint: bi('兩塊等腰直角三角形沿最長邊拼合；留意拼合後的外框。', 'Join the two right isosceles triangles along their longest sides and inspect the outside boundary.'),
+      caption: bi('A、B 是兩塊三角形；拼合的最長邊變成內部邊。', 'A and B are the two triangles; their joined longest sides become an interior edge.'),
+      parts: [{ label: 'A', x: 80, y: 54 }, { label: 'B', x: 120, y: 54 }],
+      steps: [
+        ['拼合後的外框有幾條邊？', 'How many sides are on the outside boundary after joining?', 4],
+        ['外框四邊相等，而且有四個直角；這是甚麼圖形？', 'The four outside sides are equal and there are four right angles. What shape is it?', '正方形', ['square']]
+      ],
+      final: bi('拼合後是甚麼圖形？', 'What shape is formed?')
+    },
+    m4_trap_mid: {
+      hint: bi('紅色切線垂直連接上下底的中點；分別檢查左、右兩塊的邊和角。', 'The red cut joins the midpoints of the parallel bases at a right angle. Check the sides and angles of both pieces.'),
+      caption: bi('A、B 是切線左右兩塊；各自有四條邊、兩個直角和一組平行邊。', 'A and B are the pieces on either side of the cut. Each has four sides, two right angles and one pair of parallel sides.'),
+      parts: [{ label: 'A', x: 79, y: 57 }, { label: 'B', x: 121, y: 57 }],
+      steps: [
+        ['每一塊有幾條邊？', 'How many sides does each piece have?', 4],
+        ['每一塊有兩個直角和一組平行邊，叫甚麼梯形？', 'Each piece has two right angles and one pair of parallel sides. What type of trapezium is it?', '直角梯形', ['right trapezium']]
+      ],
+      final: bi('A 和 B 分別是甚麼圖形？', 'What shapes are A and B?')
+    }
+  };
+  const guide = guides[subType] || guides.m4_sq_diag;
+  return {
+    step1Hint: guide.hint,
+    visual: { type: 'shape-split', caption: guide.caption, parts: guide.parts },
+    subSteps: [
+      ...guide.steps.map(([zh, en, value, accepted = []]) => scaffoldStep(zh, en, value, accepted)),
+      scaffoldStep(guide.final.zh, guide.final.en, answer.zh, [answer.en, ...(guide.finalAccepted || [])])
+    ]
+  };
+}
+
+function m3ShapeScaffold(shape) {
+  const guides = {
+    sq: ['2', '四邊等長及四個直角', ['four equal sides and four right angles']],
+    sq_tilt: ['2', '四邊等長及四個直角', ['four equal sides and four right angles']],
+    rc: ['2', '四個直角和兩組相等的對邊', ['four right angles and equal opposite sides']],
+    rh: ['2', '四邊等長', ['four equal sides']],
+    pa: ['2', '兩組對邊分別平行及相等', ['two pairs of parallel and equal opposite sides']],
+    tr: ['1', '只有一組對邊平行', ['only one pair of parallel sides']]
+  };
+  const [parallelPairs, clue, accepted] = guides[shape.id];
+  return {
+    step1Hint: bi(
+      '先看每一組記號：相同箭嘴表示平行，相同短線表示邊長相等，小方格表示直角。',
+      'Read the marks first: matching arrows show parallel sides, matching ticks show equal lengths, and small squares show right angles.'
+    ),
+    visual: {
+      type: 'quadrilateral-analysis',
+      svg: { zh: shape.svg, en: shape.svg },
+      caption: shape.d,
+      parallelPairs
+    },
+    subSteps: [
+      scaffoldStep('圖中有幾組對邊平行？', 'How many pairs of opposite sides are parallel?', parallelPairs),
+      scaffoldStep('這個圖形還有哪些重要特徵？', 'What other important properties does this shape have?', clue, accepted),
+      scaffoldStep('根據以上特徵，這是哪一種四邊形？', 'Which quadrilateral has these properties?', shape.n.zh, [shape.n.en])
+    ]
+  };
+}
+
+function m3RelationScaffold(guide, answer) {
+  return {
+    step1Hint: guide.hint,
+    visual: { type: 'quadrilateral-facts', facts: guide.facts },
+    subSteps: [
+      ...guide.steps.map(([zh, en, value, accepted = []]) => scaffoldStep(zh, en, value, accepted)),
+      scaffoldStep(guide.final.zh, guide.final.en, answer.zh, [answer.en])
+    ]
+  };
+}
 
 function numOpts(ans, traps = []) {
   const set = new Set([ans]);
@@ -336,29 +502,97 @@ const BASE_GEN = {
   m3() {
     if (Math.random() < 0.42) {
       const relBank = [
-        { q: { zh: '以下哪項關於四邊形的敘述是正確的？', en: 'Which statement about quadrilaterals is TRUE?' },
+        { guide: {
+            hint: bi('先比較長方形和正方形的條件，逐項檢查正方形是否符合長方形的定義。', 'Compare the properties of rectangles and squares. Check each rectangle condition against a square.'),
+            facts: [
+              { label: bi('長方形', 'Rectangle'), detail: bi('4 個直角、兩組對邊平行', '4 right angles, 2 parallel pairs') },
+              { label: bi('正方形', 'Square'), detail: bi('符合長方形條件，另有四邊等長', 'Meets rectangle rules and has 4 equal sides') }
+            ],
+            steps: [
+              ['長方形必須有幾個直角？', 'How many right angles must a rectangle have?', 4],
+              ['正方形有四個直角，符合長方形的條件嗎？', 'A square has 4 right angles. Does it meet this rectangle condition?', '符合', ['是', 'yes']]
+            ],
+            final: bi('哪項敘述正確？', 'Which statement is true?')
+          },
+          q: { zh: '以下哪項關於四邊形的敘述是正確的？', en: 'Which statement about quadrilaterals is TRUE?' },
           a: { zh: '所有正方形都是長方形', en: 'All squares are rectangles' },
           w: [{ zh: '所有長方形都是正方形', en: 'All rectangles are squares' }, { zh: '所有平行四邊形都有直角', en: 'All parallelograms have right angles' }, { zh: '梯形有兩組對邊平行', en: 'Trapeziums have 2 pairs of parallel sides' }],
           e: { zh: '正方形具備長方形「兩組對邊平行且相等、四個直角」的全部條件，所以所有正方形都是長方形。', en: 'Squares satisfy every requirement of a rectangle (2 parallel pairs & 4 right angles).' } },
-        { q: { zh: '以下哪種四邊形「不屬於」平行四邊形的一種？', en: 'Which quadrilateral is NOT a type of parallelogram?' },
+        { guide: {
+            hint: bi('平行四邊形有兩組對邊平行；找出只有一組平行對邊的圖形。', 'A parallelogram has 2 pairs of parallel opposite sides. Find the shape with only 1 pair.'),
+            facts: [
+              { label: bi('梯形', 'Trapezium'), detail: bi('1 組對邊平行', '1 parallel pair') },
+              { label: bi('平行四邊形', 'Parallelogram'), detail: bi('2 組對邊平行', '2 parallel pairs') }
+            ],
+            steps: [
+              ['梯形有幾組對邊平行？', 'How many pairs of opposite sides are parallel in a trapezium?', 1],
+              ['平行四邊形有幾組對邊平行？', 'How many pairs of opposite sides are parallel in a parallelogram?', 2]
+            ],
+            final: bi('哪種圖形不屬於平行四邊形？', 'Which shape is not a type of parallelogram?')
+          },
+          q: { zh: '以下哪種四邊形「不屬於」平行四邊形的一種？', en: 'Which quadrilateral is NOT a type of parallelogram?' },
           a: { zh: '梯形', en: 'Trapezium' },
           w: [{ zh: '正方形', en: 'Square' }, { zh: '長方形', en: 'Rectangle' }, { zh: '菱形', en: 'Rhombus' }],
           e: { zh: '梯形只有一組對邊平行，而正方形、長方形和菱形都有兩組對邊平行。', en: 'A trapezium only has ONE pair of parallel sides, whereas squares, rectangles, and rhombuses have two.' } },
-        { q: { zh: '把一個長方形的四條邊改成一樣長，但四個角不再是直角，它會變成甚麼？', en: 'If a rectangle’s 4 sides become equal, but its angles are no longer 90°, what shape is it?' },
+        { guide: {
+            hint: bi('四邊相等是重要線索；再留意題目說明角已不是直角。', 'Equal sides are the key clue. Also note that the angles are no longer right angles.'),
+            facts: [
+              { label: bi('四邊相等', '4 equal sides'), detail: bi('可能是正方形或菱形', 'Could be a square or rhombus') },
+              { label: bi('沒有直角', 'No right angles'), detail: bi('排除正方形', 'Rules out a square') }
+            ],
+            steps: [
+              ['四邊一樣長，代表四邊有甚麼關係？', 'If all four sides have the same length, what is their relationship?', '相等', ['equal']],
+              ['四邊相等但沒有直角，符合哪種四邊形的特徵？', 'Which quadrilateral has 4 equal sides but no right angles?', '菱形', ['rhombus']]
+            ],
+            final: bi('這個圖形會變成甚麼？', 'What shape does it become?')
+          },
+          q: { zh: '把一個長方形的四條邊改成一樣長，但四個角不再是直角，它會變成甚麼？', en: 'If a rectangle’s 4 sides become equal, but its angles are no longer 90°, what shape is it?' },
           a: { zh: '菱形', en: 'Rhombus' },
           w: [{ zh: '梯形', en: 'Trapezium' }, { zh: '正方形', en: 'Square' }, { zh: '三角形', en: 'Triangle' }],
           e: { zh: '四邊相等且對邊平行但沒有直角，這正是菱形的特徵。', en: 'Four equal sides with parallel opposite sides and non-right angles defines a rhombus.' } },
-        { q: { zh: '一個梯形最多可以有多少個直角？', en: 'At most how many right angles can a trapezium have?' },
+        { guide: {
+            hint: bi('梯形的上、下底平行；一條腰垂直於底邊時，會在兩端各形成一個直角。', 'The parallel bases of a trapezium can meet a perpendicular side at both ends, creating 2 right angles.'),
+            facts: [
+              { label: bi('直角梯形', 'Right trapezium'), detail: bi('最多 2 個直角', 'At most 2 right angles') },
+              { label: bi('3 個直角', '3 right angles'), detail: bi('必有第 4 個，成為長方形', 'Forces 4: a rectangle') }
+            ],
+            steps: [
+              ['一條腰垂直於平行底邊時，會形成幾個直角？', 'If a side is perpendicular to the parallel bases, how many right angles form?', 2],
+              ['若有三個直角，圖形會變成甚麼？', 'If a quadrilateral has 3 right angles, what does it become?', '長方形', ['rectangle']]
+            ],
+            final: bi('梯形最多可以有多少個直角？', 'What is the maximum number of right angles in a trapezium?')
+          },
+          q: { zh: '按「只有一組對邊平行」的定義，一個梯形最多可以有多少個直角？', en: 'Using the definition that a trapezium has exactly one pair of parallel sides, what is the maximum number of right angles it can have?' },
           a: { zh: '2 個直角', en: '2 right angles' },
           w: [{ zh: '1 個直角', en: '1 right angle' }, { zh: '3 個直角', en: '3 right angles' }, { zh: '4 個直角', en: '4 right angles' }],
-          e: { zh: '直角梯形有一條腰垂直於上下底，因此最多有 2 個直角（若有 3 個或 4 個直角就會變成長方形或正方形）。', en: 'A right trapezium has 2 right angles (3 or 4 right angles would make it a rectangle or square).' } },
-        { q: { zh: '以下哪項關於「正方形」和「菱形」的敘述是正確的？', en: 'Which statement about squares and rhombuses is TRUE?' },
+          e: { zh: '直角梯形有一條腰垂直於上下底，因此最多有 2 個直角。四邊形若有 3 個直角，第四個也必定是直角，會成為長方形，不符合只有一組對邊平行的定義。', en: 'A right trapezium can have at most 2 right angles. Three right angles force the fourth to be right, making a rectangle, which has 2 pairs of parallel sides.' } },
+        { guide: {
+            hint: bi('菱形的定義是四邊等長；檢查正方形是否也符合這項條件。', 'A rhombus has 4 equal sides. Check whether a square meets that condition.'),
+            facts: [
+              { label: bi('菱形', 'Rhombus'), detail: bi('四邊相等、對邊平行', '4 equal sides, opposite sides parallel') },
+              { label: bi('正方形', 'Square'), detail: bi('四邊相等，並有四個直角', '4 equal sides and 4 right angles') }
+            ],
+            steps: [
+              ['正方形的四條邊有甚麼關係？', 'What is the relationship between the four sides of a square?', '相等', ['equal']],
+              ['正方形符合菱形「四邊相等」的條件嗎？', 'Does a square meet the rhombus condition of 4 equal sides?', '符合', ['是', 'yes']]
+            ],
+            final: bi('哪項敘述正確？', 'Which statement is true?')
+          },
+          q: { zh: '以下哪項關於「正方形」和「菱形」的敘述是正確的？', en: 'Which statement about squares and rhombuses is TRUE?' },
           a: { zh: '所有正方形都是菱形', en: 'All squares are rhombuses' },
           w: [{ zh: '所有菱形都是正方形', en: 'All rhombuses are squares' }, { zh: '菱形一定有四個直角', en: 'Rhombuses always have 4 right angles' }, { zh: '正方形只有一組對邊平行', en: 'Squares have only 1 pair of parallel sides' }],
           e: { zh: '菱形要求「四邊相等且對邊平行」，正方形完全符合這條件，所以所有正方形都是菱形。', en: 'A rhombus requires 4 equal sides and parallel opposite sides, which every square satisfies.' } }
       ];
       const it = pick(relBank), opts = shuf([it.a, ...it.w]);
-      return { subType: 'm3_rel', q: it.q, opts, ansIdx: opts.indexOf(it.a), answer: it.a, exp: it.e };
+      return {
+        subType: 'm3_rel',
+        q: it.q,
+        opts,
+        ansIdx: opts.indexOf(it.a),
+        answer: it.a,
+        exp: it.e,
+        scaffold: m3RelationScaffold(it.guide, it.a)
+      };
     }
 
     const shapes = [
@@ -392,7 +626,8 @@ const BASE_GEN = {
         : { zh: `哪種四邊形符合：「${tgt.d.zh}」？`, en: `Which quadrilateral has: "${tgt.d.en}"?` },
       svgBi: bySvg ? { zh: tgt.svg, en: tgt.svg } : null,
       opts, ansIdx: opts.indexOf(tgt.n), answer: tgt.n,
-      exp: { zh: `${tgt.n.zh}的特徵是：${tgt.d.zh}。`, en: `A ${tgt.n.en} has: ${tgt.d.en}.` }
+      exp: { zh: `${tgt.n.zh}的特徵是：${tgt.d.zh}。`, en: `A ${tgt.n.en} has: ${tgt.d.en}.` },
+      scaffold: m3ShapeScaffold(tgt)
     };
   },
 
@@ -418,7 +653,7 @@ const BASE_GEN = {
         e: { zh: '紅線與右斜邊平行且上下底平行，右邊是平行四邊形，左邊是三角形。', en: 'The cut creates a parallelogram on the right and a triangle on the left.' } },
       { sub: 'm4_eqtri_join',
         q: { zh: '把兩個完全相同的等邊三角形拼合其中一條邊，會拼成甚麼？', en: 'Join 2 identical equilateral triangles along one side. What shape forms?' },
-        svg: `<svg viewBox="0 0 200 112" class="w-48 h-28 mx-auto"><polygon points="54,56 100,18 100,94" fill="rgba(163,230,53,0.18)" stroke="#a3e635" stroke-width="2.5"/><polygon points="146,56 100,18 100,94" fill="rgba(52,211,153,0.18)" stroke="#34d399" stroke-width="2.5"/><line x1="100" y1="18" x2="100" y2="94" stroke="#f87171" stroke-width="2.2" stroke-dasharray="5 4"/></svg>`,
+        svg: `<svg viewBox="0 0 200 112" class="w-48 h-28 mx-auto"><polygon points="34.183,56 100,18 100,94" fill="rgba(163,230,53,0.18)" stroke="#a3e635" stroke-width="2.5"/><polygon points="165.817,56 100,18 100,94" fill="rgba(52,211,153,0.18)" stroke="#34d399" stroke-width="2.5"/><line x1="100" y1="18" x2="100" y2="94" stroke="#f87171" stroke-width="2.2" stroke-dasharray="5 4"/></svg>`,
         a: { zh: '菱形', en: 'Rhombus' },
         w: [{ zh: '長方形', en: 'Rectangle' }, { zh: '正方形', en: 'Square' }, { zh: '梯形', en: 'Trapezium' }],
         e: { zh: '外圍四條邊相等但沒有直角，所以拼成菱形。', en: 'All 4 outer sides are equal with 60°/120° angles, forming a rhombus.' } },
@@ -430,7 +665,7 @@ const BASE_GEN = {
         e: { zh: '剪去一隻角後，原本的直角變成一條斜邊，圖形共有 5 條邊（五邊形）。', en: 'Cutting one corner replaces 1 vertex with a new edge, leaving 5 sides (a pentagon).' } },
       { sub: 'm4_rtrap_join',
         q: { zh: '把兩個完全相同的直角梯形（如圖）拼合斜邊，可以拼成甚麼圖形？', en: 'Join 2 identical right trapeziums along their slanted edge (as shown). What shape forms?' },
-        svg: `<svg viewBox="0 0 200 112" class="w-48 h-28 mx-auto"><polygon points="36,24 88,24 116,88 36,88" fill="rgba(244,114,182,0.18)" stroke="#f472b6" stroke-width="2.5"/><polygon points="88,24 164,24 164,88 116,88" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="2.5"/><line x1="88" y1="24" x2="116" y2="88" stroke="#f87171" stroke-width="2.5" stroke-dasharray="5 4"/></svg>`,
+        svg: `<svg viewBox="0 0 200 112" class="w-48 h-28 mx-auto"><polygon points="36,24 88,24 116,88 36,88" fill="rgba(244,114,182,0.18)" stroke="#f472b6" stroke-width="2.5"/><polygon points="88,24 168,24 168,88 116,88" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="2.5"/><line x1="88" y1="24" x2="116" y2="88" stroke="#f87171" stroke-width="2.5" stroke-dasharray="5 4"/></svg>`,
         a: { zh: '長方形', en: 'Rectangle' },
         w: [{ zh: '三角形', en: 'Triangle' }, { zh: '五邊形', en: 'Pentagon' }, { zh: '菱形', en: 'Rhombus' }],
         e: { zh: '兩個相同直角梯形顛倒拼合斜邊後，四角都是直角，拼成一個長方形。', en: 'Rotating and joining two identical right trapeziums along the slanted side forms a rectangle.' } },
@@ -460,7 +695,16 @@ const BASE_GEN = {
         e: { zh: '中間垂直切線與上下底形成直角，左右兩邊各有一組平行邊和兩個直角，是兩個直角梯形。', en: 'The perpendicular cut creates 2 right angles on each half, forming 2 right trapeziums.' } }
     ];
     const it = pick(bank), opts = shuf([it.a, ...it.w]);
-    return { subType: it.sub, q: it.q, svgBi: { zh: it.svg, en: it.svg }, opts, ansIdx: opts.indexOf(it.a), answer: it.a, exp: it.e };
+    return {
+      subType: it.sub,
+      q: it.q,
+      svgBi: { zh: it.svg, en: it.svg },
+      opts,
+      ansIdx: opts.indexOf(it.a),
+      answer: it.a,
+      exp: it.e,
+      scaffold: m4Scaffold(it.sub, it.a)
+    };
   },
 
   m6() {
@@ -642,23 +886,86 @@ const BASE_GEN = {
       return `<svg viewBox="0 0 264 148" class="w-full max-w-[290px] h-36 mx-auto"><text x="145" y="13" fill="#fde68a" font-size="10.5" font-weight="700" text-anchor="middle">${lang === 'zh' ? `1 格代表 ${sc}` : `1 grid = ${sc}`}</text>${grid}<path d="M58,22 V122 H248" fill="none" stroke="#94a3b8" stroke-width="1.6"/>${bars}</svg>`;
     };
     const svgBi = { zh: mkSvg('zh'), en: mkSvg('en') };
+    const chart = {
+      type: 'barChart',
+      title: bi('棒形圖', 'Bar chart'),
+      unit: bi('', ''),
+      scaleStep: sc,
+      axisMax: sc * 6,
+      divisions: 6,
+      orientation: horiz ? 'horizontal' : 'vertical',
+      categories: cats,
+      values: vals
+    };
+    const makeScaffold = (targetIndices, caption, subSteps, hint = null) => ({
+      step1Hint: hint || bi(
+        `先確認刻度每一格代表 ${sc}，再沿刻度讀取題目提到的棒形。`,
+        `Check that each interval represents ${sc}, then read the bars named in the question.`
+      ),
+      visual: { type: 'bar-chart-overlay', chart, targetIndices, caption },
+      subSteps
+    });
     const tp = rnd(1, 5);
     if (tp === 1) {
       const i = rnd(0, 3), ans = vals[i];
-      return { subType: 'm9_read', q: { zh: `棒形圖中，「${cats[i].zh}」的數量是多少？`, en: `What is the value for "${cats[i].en}"?` }, svgBi, ...numOpts(ans, [ans + sc, Math.max(sc, ans - sc), units[i]]), exp: { zh: `佔 ${units[i]} 格 × 每格 ${sc} = ${ans}。`, en: `${units[i]} grids × ${sc} = ${ans}.` } };
+      return {
+        subType: 'm9_read',
+        q: { zh: `棒形圖中，「${cats[i].zh}」的數量是多少？`, en: `What is the value for "${cats[i].en}"?` },
+        svgBi,
+        ...numOpts(ans, [ans + sc, Math.max(sc, ans - sc), units[i]]),
+        exp: { zh: `佔 ${units[i]} 格 × 每格 ${sc} = ${ans}。`, en: `${units[i]} grids × ${sc} = ${ans}.` },
+        scaffold: makeScaffold([i], bi('紅色指引線連到目標棒形的數值；數一數它佔幾格。', 'The red guide points to the target bar value. Count how many intervals it covers.'), [
+          scaffoldStep(`每 1 格代表多少？`, `How much does one interval represent?`, sc),
+          scaffoldStep(`「${cats[i].zh}」的棒形佔幾格？`, `How many intervals tall is the ${cats[i].en} bar?`, units[i]),
+          scaffoldStep(`${units[i]} × ${sc} = ?`, `${units[i]} × ${sc} = ?`, ans)
+        ])
+      };
     }
     if (tp === 2) {
       const mx = Math.max(...vals), mn = Math.min(...vals), ans = mx - mn;
-      return { subType: 'm9_diff', q: { zh: '數量最多和最少的項目相差多少？', en: 'What is the difference between the highest and lowest bars?' }, svgBi, ...numOpts(ans, [ans + sc, mx, mx + mn]), exp: { zh: `${mx} - ${mn} = ${ans}。`, en: `${mx} - ${mn} = ${ans}.` } };
+      const maxIndex = vals.indexOf(mx), minIndex = vals.indexOf(mn);
+      return {
+        subType: 'm9_diff',
+        q: { zh: '數量最多和最少的項目相差多少？', en: 'What is the difference between the highest and lowest bars?' },
+        svgBi,
+        ...numOpts(ans, [ans + sc, mx, mx + mn]),
+        exp: { zh: `${mx} - ${mn} = ${ans}。`, en: `${mx} - ${mn} = ${ans}.` },
+        scaffold: makeScaffold([maxIndex, minIndex], bi('比較紅色指引線標出的最高和最低棒形，再求相差。', 'Compare the highest and lowest bars marked by the red guides, then find their difference.'), [
+          scaffoldStep(`最高的棒形（${cats[maxIndex].zh}）代表多少？`, `What value does the highest bar (${cats[maxIndex].en}) represent?`, mx),
+          scaffoldStep(`最低的棒形（${cats[minIndex].zh}）代表多少？`, `What value does the lowest bar (${cats[minIndex].en}) represent?`, mn),
+          scaffoldStep(`${mx} − ${mn} = ?`, `${mx} − ${mn} = ?`, ans)
+        ])
+      };
     }
     if (tp === 3) {
       const [i1, i2] = shuf([0, 1, 2, 3]).slice(0, 2);
       const ans = vals[i1] + vals[i2];
-      return { subType: 'm9_sum', q: { zh: `「${cats[i1].zh}」和「${cats[i2].zh}」合共是多少？`, en: `What is the total of "${cats[i1].en}" and "${cats[i2].en}"?` }, svgBi, ...numOpts(ans, [ans + sc, Math.max(1, ans - sc), Math.abs(vals[i1] - vals[i2])]), exp: { zh: `${vals[i1]} + ${vals[i2]} = ${ans}。`, en: `${vals[i1]} + ${vals[i2]} = ${ans}.` } };
+      return {
+        subType: 'm9_sum',
+        q: { zh: `「${cats[i1].zh}」和「${cats[i2].zh}」合共是多少？`, en: `What is the total of "${cats[i1].en}" and "${cats[i2].en}"?` },
+        svgBi,
+        ...numOpts(ans, [ans + sc, Math.max(1, ans - sc), Math.abs(vals[i1] - vals[i2])]),
+        exp: { zh: `${vals[i1]} + ${vals[i2]} = ${ans}。`, en: `${vals[i1]} + ${vals[i2]} = ${ans}.` },
+        scaffold: makeScaffold([i1, i2], bi('紅色指引線標出要相加的兩個棒形。', 'The red guides mark the two bars to add.'), [
+          scaffoldStep(`「${cats[i1].zh}」代表多少？`, `What value does ${cats[i1].en} represent?`, vals[i1]),
+          scaffoldStep(`「${cats[i2].zh}」代表多少？`, `What value does ${cats[i2].en} represent?`, vals[i2]),
+          scaffoldStep(`${vals[i1]} + ${vals[i2]} = ?`, `${vals[i1]} + ${vals[i2]} = ?`, ans)
+        ])
+      };
     }
     if (tp === 4) {
       const ans = vals.reduce((s, v) => s + v, 0);
-      return { subType: 'm9_sum', q: { zh: '棒形圖中四個項目的總數量是多少？', en: 'What is the total sum of all 4 items in the bar chart?' }, svgBi, ...numOpts(ans, [ans + sc, Math.max(sc, ans - sc), Math.round(ans / sc)]), exp: { zh: `${vals.join(' + ')} = ${ans}。`, en: `${vals.join(' + ')} = ${ans}.` } };
+      return {
+        subType: 'm9_sum',
+        q: { zh: '棒形圖中四個項目的總數量是多少？', en: 'What is the total sum of all 4 items in the bar chart?' },
+        svgBi,
+        ...numOpts(ans, [ans + sc, Math.max(sc, ans - sc), Math.round(ans / sc)]),
+        exp: { zh: `${vals.join(' + ')} = ${ans}。`, en: `${vals.join(' + ')} = ${ans}.` },
+        scaffold: makeScaffold([0, 1, 2, 3], bi('逐項讀出四條棒形的數值，再把四個數相加。', 'Read each of the four bar values, then add them together.'), [
+          ...cats.map((category, index) => scaffoldStep(`「${category.zh}」代表多少？`, `What value does ${category.en} represent?`, vals[index])),
+          scaffoldStep(`${vals.join(' + ')} = ?`, `${vals.join(' + ')} = ?`, ans)
+        ])
+      };
     }
     const askMax = Math.random() < 0.5;
     const targetV = askMax ? Math.max(...vals) : Math.min(...vals);
@@ -668,7 +975,15 @@ const BASE_GEN = {
       subType: 'm9_ext',
       q: askMax ? { zh: '棒形圖中哪個項目的數量最多？', en: 'Which item has the HIGHEST value?' } : { zh: '棒形圖中哪個項目的數量最少？', en: 'Which item has the LOWEST value?' },
       svgBi, opts, ansIdx, answer: cats[ansIdx],
-      exp: { zh: `「${cats[ansIdx].zh}」的數值是 ${targetV}，為${askMax ? '最多' : '最少'}。`, en: `"${cats[ansIdx].en}" has ${targetV}, which is the ${askMax ? 'highest' : 'lowest'}.` }
+      exp: { zh: `「${cats[ansIdx].zh}」的數值是 ${targetV}，為${askMax ? '最多' : '最少'}。`, en: `"${cats[ansIdx].en}" has ${targetV}, which is the ${askMax ? 'highest' : 'lowest'}.` },
+      scaffold: makeScaffold([], bi('用同一把刻度比較每條棒形的高度，最高／最低者就是目標。', 'Compare all bar lengths using the same scale; choose the highest or lowest.'), [
+        scaffoldStep(`每 1 格代表多少？`, `How much does one interval represent?`, sc),
+        scaffoldStep(`${askMax ? '最高' : '最低'}棒形的數值是多少？`, `What is the value of the ${askMax ? 'highest' : 'lowest'} bar?`, targetV),
+        {
+          ...scaffoldStep(`哪個項目的數量${askMax ? '最多' : '最少'}？`, `Which item has the ${askMax ? 'highest' : 'lowest'} value?`, cats[ansIdx].zh),
+          acceptedAnswers: [cats[ansIdx].en]
+        }
+      ])
     };
   },
 
